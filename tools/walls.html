@@ -1,0 +1,567 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASTRA · Wall surfaces</title>
+<style>
+:root{color-scheme:light;--ink:#122737;--sub:#516575;--line:#d7e1e7;--blue:#005e8c;--aqua:#006e70}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ink);font-variant-numeric:tabular-nums;background:#fff}
+main{max-width:1800px;margin:auto;padding:0 25px 12px}
+header,.chips,nav,.controls,.row{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+header{min-height:90px;justify-content:space-between;gap:12px;padding:14px 0}
+h1,h2,p,dl,dd{margin:0}h1{font-size:23px;line-height:1.3;font-weight:630;letter-spacing:-.5px}
+h2,.minor{font-size:11px;text-transform:uppercase;letter-spacing:1.3px;color:var(--sub);font-weight:680}
+strong{font-weight:640}h1 span{color:var(--blue);letter-spacing:2px;font-size:17px;margin-right:12px}
+#meta{color:var(--sub);margin-top:4px;font-size:13px}
+#forces{gap:25px}#forces dt{color:var(--sub);font-size:12px}#forces dd{font-size:19px;font-weight:570}
+section{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:20px;border-top:1px solid var(--line)}
+aside{padding-top:14px;min-width:0}
+.controls{padding:12px 0;gap:8px 14px}
+button,select{border:1px solid #bdccd6;background:white;color:var(--ink);border-radius:7px;font:inherit;font-size:13px;cursor:pointer;min-height:32px;padding:5px 9px;max-width:100%}
+select{padding-right:5px}
+button:hover,select:hover{border-color:var(--blue);color:var(--blue)}
+button[aria-pressed=true]{border-color:#7baac3;color:#004b70;background:#e3f1f7}
+:focus-visible{outline:2px solid #0082b7;outline-offset:2px}
+label{display:flex;gap:6px;align-items:center;min-width:0;cursor:pointer;font-size:13px;color:var(--sub)}
+input{margin:0;accent-color:var(--blue);width:15px;height:15px}
+#viewport{position:relative;border:1px solid var(--line);border-radius:10px;height:clamp(440px,calc(100vh - 256px),1030px);overflow:hidden;background:linear-gradient(150deg,#f9fbfc,#edf3f6)}
+#scene{position:absolute;inset:0;cursor:grab;touch-action:none;width:100%;height:100%;display:block}
+#scene:active{cursor:grabbing}#scene:focus-visible{outline-offset:-3px}
+nav{padding:10px 0;gap:6px}nav button{padding:3px 11px;min-width:31px}
+#orient{position:absolute;left:9px;bottom:10px;width:86px;height:86px;pointer-events:none}
+#note,#marker{position:absolute;pointer-events:none}#note{left:15px;top:12px;font-size:12px;color:var(--sub);padding:3px 6px;border-radius:4px;background:#f7fafcca}
+#marker{width:14px;height:14px;border:2px solid white;border-radius:50%;box-shadow:0 0 0 2px #19394c,0 1px 6px #17304077;transform:translate(-50%,-50%)}
+#legend{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);width:min(53%,370px);padding:7px 12px;border-radius:8px;background:#ffffffed;border:1px solid #d9e2e9;pointer-events:none}
+#legend div:first-child{display:flex;justify-content:space-between;align-items:center;font-size:12px;gap:6px}
+#ramp{height:9px;margin:5px 0 3px;border-radius:2px;box-shadow:inset 0 0 0 1px #1632451a}
+#ticks{display:flex;justify-content:space-between;font-size:11px;color:#374b59}
+#legend span{color:#5a707e;font-size:11px}
+#controls{column-gap:14px}
+#reset{margin-left:auto}#help{font-size:12px;color:var(--sub)}
+aside>div{border-bottom:1px solid var(--line);padding:0 0 15px;margin-bottom:15px}
+aside>div:last-child{border-bottom:none}aside h2{margin-bottom:9px}
+aside select{width:100%;margin-bottom:7px}
+aside p{font-size:13px;color:var(--sub);margin-top:5px;overflow-wrap:anywhere}
+#info{font-size:12px}#state{font-weight:600;color:var(--aqua)}
+#state.bad,#error{color:#a02f11}
+.row{justify-content:space-between;margin:5px 0;gap:4px}
+.row dt{color:var(--sub)}.row dd{font-weight:560;overflow-wrap:anywhere;text-align:right}
+#details{font-size:13px}#label{margin:5px 0;color:var(--blue);font-size:16px;font-weight:600}
+#probe{font-size:13px}
+#sample{font-size:12px;color:var(--sub)}
+#pin{display:flex;justify-content:space-between;align-items:center;gap:6px}
+#clear{font-size:11px;padding:2px 6px;min-height:24px}
+#error:empty{display:none}#error{margin:15px;padding:12px;position:absolute;z-index:2;background:white}
+[hidden]{display:none!important}
+@media(max-width:940px){
+main{padding:0 13px 12px}section{grid-template-columns:minmax(0,1fr) 206px;gap:12px}#forces{gap:13px}
+#orient{width:64px;height:64px}h1{font-size:20px}
+}
+@media(max-width:730px){
+section{display:block}header{min-height:0}#forces{width:100%;justify-content:space-between}#forces dd{font-size:16px}
+#viewport{height:clamp(358px,60svh,650px)}
+aside{display:grid;grid-template-columns:1fr 1fr;gap:12px 17px}aside>div{min-width:0}
+#legend{left:auto;right:8px;bottom:7px;transform:none;width:calc(100% - 85px);max-width:335px}
+#orient{left:4px}#compare{order:-1}#probe{order:-1}#note{left:6px;top:7px}
+#field{max-width:156px}#component{max-width:145px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div><h1><span>ASTRA</span><b id="title">Wall surfaces</b></h1><p id="meta"></p></div>
+<dl id="forces" class="chips" aria-label="Full run coefficients"></dl>
+</header>
+<section>
+<div>
+<div class="controls" id="controls">
+<label>Field <select id="field"></select></label>
+<label>Surface <select id="component"><option value="">All walls</option></select></label>
+<label><input type="checkbox" id="mesh">Face grid</label>
+<label id="rangeBox"><input type="checkbox" id="range">Full range</label>
+<label id="mirrorControl"><input type="checkbox" id="mirror">Mirror</label>
+</div>
+<div id="viewport">
+<div role="alert" id="error"></div>
+<canvas id="scene" tabindex="0" aria-label="Rotatable surface mesh. Use arrow keys to orbit, plus and minus to zoom, Home to reset."></canvas>
+<div id="note"></div><div id="marker" hidden></div>
+<canvas id="orient" width="180" height="180" aria-hidden="true"></canvas>
+<div id="legend"><div><strong id="variable"></strong><span id="scale"></span></div><div id="ramp"></div><div id="ticks"></div></div>
+</div>
+<nav aria-label="View">
+<button id="angle">Oblique</button><button id="top">Top</button><button id="bottom">Bottom</button><button id="side">Side</button><button id="nose">Front</button>
+<button id="reset">Fit</button><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button>
+</nav>
+<p id="help">Drag to orbit · Shift-drag to pan · Scroll to zoom · Select a face to inspect it</p>
+</div>
+<aside>
+<div id="compare">
+<h2>Solution</h2>
+<select aria-label="Solution" id="run"></select><select aria-label="Difference from" id="reference"></select>
+<div id="state"></div><p id="info"></p>
+</div>
+<div id="probe">
+<div id="pin"><h2>Wall sample</h2><button id="clear" hidden>Clear</button></div>
+<div id="label"></div><p id="sample" role="status">Select a face to see its location and values.</p>
+<dl id="values"></dl>
+</div>
+<div id="summary">
+<h2>Selected surface</h2>
+<dl id="details"></dl>
+<p id="description"></p>
+</div>
+<div id="method">
+<h2>Reading the view</h2>
+<p id="foot"></p>
+</div>
+</aside>
+</section>
+<noscript>This viewer requires JavaScript and WebGL 2.</noscript>
+</main>
+<script id="data" type="application/json">__WALL_DATA__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const data=JSON.parse($("data").textContent), runs=data.runs;
+$("data").remove();
+const num=x=>x.toLocaleString("en-US");
+const signed=(x,n=5)=>x.toFixed(n).replace(/^-/, "−");
+const short=x=>Number(x.toPrecision(4)).toString().replace(/^-/, "−");
+const nice=s=>s.replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase()).replace(/\b(Crm|Wbt|Wb|Naca|Rae)\b/g,c=>c.toUpperCase());
+function floats(key,obj=data) {
+  const decoded=atob(obj[key]);
+  delete obj[key];
+  const bytes=new Uint8Array(decoded.length);
+  for(let i=0;i<decoded.length;i++)bytes[i]=decoded.charCodeAt(i);
+  return new Float32Array(bytes.buffer);
+}
+const xyz=floats("xyz"), samples=floats("samples");
+for(const r of runs)r.arr=floats("values",r);
+const faces=data.faces, patches=data.patches;
+const models={crm_wbt_display:"CRM wing, body and tail",crm_wbt:"CRM wing, body and tail",crm_wb_v2:"CRM wing and body",onera_m6:"ONERA M6",naca0012:"NACA 0012",rae2822:"RAE 2822"};
+const fields=["Pressure coefficient Cₚ","Signed skin friction Cf","Wall distance y⁺","Mesh blocks","Geometry"];
+function row(list,name,value,kind="row"){
+  const box=document.createElement("div"),dt=document.createElement("dt"),dd=document.createElement("dd");
+  box.className=kind;dt.textContent=name;dd.textContent=value;box.append(dt,dd);$(list).append(box);
+}
+function model(r){
+  return r.turbulence+(r.qcr?" + QCR":r.turbulence.startsWith("SST")?" · a₁ "+r.sst_a1:"");
+}
+const $field=$("field"),$run=$("run"),$ref=$("reference"),$part=$("component"),$mirror=$("mirror"),canvas=$("scene");
+const value=()=>Number($field.value), run=()=>runs[+$run.value], ref=()=>runs[+$ref.value];
+function visible(p){return !$part.value||p.name===$part.value}
+function start(){
+  document.title="ASTRA · "+(models[data.grid]||nice(data.grid));
+  $("title").textContent=models[data.grid]||nice(data.grid);
+  $("meta").textContent=nice(data.level)+" mesh  ·  "+num(data.cells)+" cells  ·  "+num(data.blocks)+" blocks  ·  "+num(faces)+" wall faces";
+  fields.forEach((f,i)=>{if(i>=3||runs.length)$field.add(new Option(f,i))});
+  for(const key of new Set(patches.map(p=>p.name)))$part.add(new Option(nice(key),key));
+  $part.disabled=$part.length<3;
+  $("compare").hidden=$("forces").hidden=!runs.length;
+  $ref.hidden=$run.hidden=runs.length<2;
+  $ref.add(new Option("Show values",-1));
+  for(const [i,r] of runs.entries()){
+    const text=(i+1)+" · "+model(r)+" · "+signed(r.alpha_deg,3)+"°";
+    $run.add(new Option(text,i));
+    $ref.add(new Option("Subtract "+text,i));
+  }
+  if(!runs.length)$field.value="4";
+  if(navigator.maxTouchPoints>0)$("help").textContent="Drag to orbit · Pinch to zoom and pan · Tap a face for its values";
+  $("mirrorControl").hidden=!data.mirror;
+  $mirror.checked=data.mirror;
+  graphics();
+  update();
+  view("angle");
+  draw();
+}
+const rampCp=["#143779","#2678be","#7ac4e2","#e9efeb","#f2b075","#d65535","#922432"];
+const rampCf=["#762978","#b279b7","#e1cce4","#f8f6ea","#73bfb0","#21877c","#004537"];
+const rampY=["#24134b","#3f427f","#356b93","#16868e","#2eaa83","#90ce67","#f8de58"];
+const categorical=["#448083","#d3813c","#5d83bf","#7664a7","#b85462","#1c6282","#9a7c61","#347459","#ca9952","#498ebe","#af608e","#7b8c4b"];
+const color=s=>[1,3,5].map(i=>parseInt(s.substr(i,2),16)/255);
+let gl,program,uniforms={},pickTarget;
+const uniform=(name,op,...args)=>gl["uniform"+op](uniforms[name],...args);
+function shader(kind,source){
+  const target=gl.createShader(kind);gl.shaderSource(target,source);gl.compileShader(target);
+  if(!gl.getShaderParameter(target,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(target));
+  return target;
+}
+function graphics(){
+  gl=canvas.getContext("webgl2",{alpha:true,antialias:true,preserveDrawingBuffer:true});
+  if(!gl)throw Error("This page needs a WebGL 2 browser with hardware acceleration.");
+  const vert=`#version 300 es
+    precision highp float;
+    layout(location=0) in vec3 a;
+    layout(location=1) in vec3 b;
+    layout(location=2) in vec3 c;
+    layout(location=3) in vec3 d;
+    layout(location=4) in float scalar;
+    uniform vec3 eye,up,right,centre;
+    uniform vec2 mag,pan,size,offset;
+    uniform float depth,mirror;
+    uniform int first;
+    out vec2 uv;
+    flat out float val;
+    flat out int face;
+    flat out float light;
+    void main(){
+      int i=gl_VertexID;
+      uv=(i==0||i==3)?vec2(0,0):(i==1)?vec2(1,0):(i==5)?vec2(0,1):vec2(1,1);
+      vec3 pos=mix(mix(a,b,uv.x),mix(c,d,uv.x),uv.y);
+      pos.y*=mirror;
+      pos-=centre;
+      vec2 xy=vec2(dot(right,pos),dot(up,pos))*mag+pan;
+      gl_Position=vec4(xy*size+offset,-dot(pos,eye)*depth,1.);
+      vec3 n=normalize(cross(d-a,c-b));n.y*=mirror;
+      light=abs(dot(n,normalize(.76*eye+.47*up-.19*right)));
+      val=scalar;
+      face=gl_InstanceID+first;
+    }`;
+  const frag=`#version 300 es
+    precision highp float;
+    precision highp int;
+    in vec2 uv;
+    flat in float val;
+    flat in int face;
+    flat in float light;
+    uniform vec3 ramp[7],block;
+    uniform int field,pick,grid,selected;
+    uniform float mirror;
+    uniform vec2 limits;
+    out vec4 outColor;
+    void main(){
+      if(pick==1){
+        int id=face+1;
+        outColor=vec4(float(id&255),float((id>>8)&255),float((id>>16)&255),mirror<0.?128.:255.)/255.;
+        return;
+      }
+      float x=clamp((val-limits.x)/(limits.y-limits.x),0.,1.)*6.;
+      int ix=min(5,int(x));
+      vec3 rgb=mix(ramp[ix],ramp[ix+1],x-float(ix));
+      if(field==3)rgb=block*(.72+.28*light);
+      if(field==4)rgb=mix(vec3(.13,.26,.35),vec3(.79,.86,.88),light);
+      if(grid==1){
+        vec2 stepUV=max(fwidth(uv),vec2(1.e-8));
+        vec2 dist=min(uv,1.-uv)/stepUV;
+        float k=1.-smoothstep(.05,.8,min(dist.x,dist.y));
+        float visible=1.-smoothstep(.28,1.2,max(stepUV.x,stepUV.y));
+        rgb=mix(rgb,vec3(.045,.105,.17),k*.74*visible);
+      }
+      if(face==selected)rgb=mix(rgb,vec3(1.,.69,.03),.85);
+      outColor=vec4(rgb,1.);
+    }`;
+  program=gl.createProgram();
+  gl.attachShader(program,shader(gl.VERTEX_SHADER,vert));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,frag));
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);gl.enable(gl.DEPTH_TEST);gl.disable(gl.DITHER);
+  for(const name of "eye up right centre mag pan size offset depth mirror first ramp block field pick grid selected limits".split(" "))
+    uniforms[name]=gl.getUniformLocation(program,name==="ramp"?"ramp[0]":name);
+  pickTarget=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,pickTarget);
+  for(const [slot,type] of [[gl.COLOR_ATTACHMENT0,gl.RGBA8],[gl.DEPTH_ATTACHMENT,gl.DEPTH_COMPONENT24]]){
+    const store=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,store);
+    gl.renderbufferStorage(gl.RENDERBUFFER,type,1,1);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER,slot,gl.RENDERBUFFER,store);
+  }
+  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error("Cannot allocate face selection buffer");
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  for(const p of patches){
+    p.count=p.nx*p.ny;
+    p.vao=gl.createVertexArray();gl.bindVertexArray(p.vao);
+    const arr=new Float32Array(p.count*12);
+    let cursor=0;
+    for(let j=0;j<p.ny;j++)for(let i=0;i<p.nx;i++){
+      const base=p.node+j*(p.nx+1)+i;
+      for(const v of [base,base+1,base+p.nx+1,base+p.nx+2])
+        for(let k=0;k<3;k++)arr[cursor++]=xyz[3*v+k];
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
+    for(let a=0;a<4;a++){
+      gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,48,a*12);gl.vertexAttribDivisor(a,1);
+    }
+    p.scalar=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,p.scalar);gl.enableVertexAttribArray(4);
+    gl.vertexAttribPointer(4,1,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(4,1);
+  }
+  gl.bindVertexArray(null);
+}
+let bounds=[-1,1],palette=rampCp,selected=-1,mirrorPick=1;
+function update(){
+  const f=value(),r=run();
+  if(r){
+    if($run.selectedIndex===Number($ref.value))$ref.value=-1;
+    for(const opt of $ref.options)opt.disabled=Number(opt.value)===$run.selectedIndex;
+  }
+  $ref.disabled=f>2;
+  const compare=f<3&&ref();
+  if(r){
+    $("forces").replaceChildren();
+    for(const [k,label,n] of [["alpha_deg","Incidence",3],["cl","Lift CL",5],["cd","Drag CD",6],["cm","Moment Cm",5]])
+      row("forces",label,signed(r[k],n)+(n===3?"°":""),"");
+    $("state").textContent=(r.status==="converged"?"Converged":"Unconverged")+" · "+num(r.iterations)+" iterations";
+    $("state").className=r.status==="converged"?"":"bad";
+    $("info").textContent=nice(r.case)+" · "+model(r)+" · "+r.flux.toUpperCase()+" · "+r.limiter.replaceAll("_"," ")+
+       " · "+(r.device==="gpu"?"Metal":"CPU")+" "+r.precision;
+    if(compare)$("info").textContent+=". Difference from run "+(+$ref.value+1)+" ("+compare.status+", "+signed(compare.alpha_deg,3)+"°).";
+  }
+  let min=Infinity,max=-Infinity,n=0,area=0,neg=0;
+  const blocks=new Set();
+  for(const p of patches){
+    const arr=new Float32Array(p.count);
+    for(let j=0;j<p.count;j++){
+      const id=p.start+j, k=3*id+f;
+      if(f<3)arr[j]=r.arr[k]-(compare?compare.arr[k]:0);
+      if(!visible(p))continue;
+      blocks.add(p.block);
+      const a=samples[4*id+3];
+      n++;area+=a;if(r&&r.arr[3*id+1]<0)neg+=a;
+      min=Math.min(min,arr[j]);max=Math.max(max,arr[j]);
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER,p.scalar);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.DYNAMIC_DRAW);
+  }
+  const lower=compare?[-.15,-.003,-.2,0,0]:[-1.2,-.006,0,0,0], upper=compare?[.15,.003,.2,1,1]:[1.2,.006,1,1,1];
+  bounds=[lower[f],upper[f]];
+  $("rangeBox").hidden=f>2;
+  if($("range").checked&&f<3){
+    const limit=Math.max(Math.abs(min),Math.abs(max),1e-12);
+    bounds=[f===2&&!compare?0:-limit,limit];
+  }
+  palette=compare?rampCp:[rampCp,rampCf,rampY,rampCp,rampCp][f];
+  $("legend").hidden=f>2;
+  $("variable").textContent=(compare?"Δ ":"")+fields[f];
+  $("ramp").style.background="linear-gradient(90deg,"+palette.join(",")+")";
+  $("scale").textContent=(min<bounds[0]||max>bounds[1])?"Clipped scale":"";
+  $("ticks").replaceChildren();
+  for(let k=0;k<5;k++){
+    const tick=document.createElement("div");
+    tick.textContent=short(bounds[0]+(bounds[1]-bounds[0])*k/4);
+    $("ticks").append(tick);
+  }
+  $("details").replaceChildren();
+  row("details","Wall faces",num(n));row("details","Blocks at wall",num(blocks.size));
+  if(f<3){row("details","Minimum",short(min));row("details","Maximum",short(max))}
+  if(r)row("details","Area with Cf < 0",signed(100*neg/area,3)+"%");
+  $("description").textContent=[
+    "Wall pressure relative to free stream, divided by dynamic pressure.",
+    "Shear magnitude divided by dynamic pressure. Purple marks a negative streamwise component.",
+    "First cell centre distance in wall units.",
+    "Colors distinguish wall blocks. The palette repeats every 12 blocks. Select a face for its block number.",
+    "Wall quadrilaterals from the checked mesh. Shading shows the local tilt."
+  ][f];
+  if(compare)$("description").textContent="The field and its extrema show run "+(1+Number($run.value))+" minus run "+(1+Number($ref.value))+". Forces and reversed area refer to the first of these.";
+  $("note").textContent=$mirror.checked?"Half-model mirrored across y = 0":data.twoD?"2D section · extruded grid":data.mirror?"Computed half-model":"Computed mesh";
+  $("foot").textContent=(r?"Each face has its own constant value. Totals above refer to the whole run. ":"")+
+    "The grid fades where faces are too small to resolve."+(data.mirror?" Counts and wall samples refer to the original half.":"");
+  probe();schedule();
+}
+function probe(){
+  $("clear").hidden=selected<0;$("values").replaceChildren();
+  if(selected<0){
+    $("label").textContent="";$("sample").textContent="Select a face to see its location and values.";
+    $("marker").hidden=true;return;
+  }
+  const p=patches.find(p=>selected>=p.start&&selected<p.start+p.count);
+  $("label").textContent=nice(p.name)+" · Block "+p.block+" "+p.side;
+  $("sample").textContent="Face "+num(selected+1)+(mirrorPick<0?" · Reflected":"");
+  const point=samples.subarray(4*selected,4*selected+3);
+  row("values","x, y, z",Array.from(point,short).join(", "));
+  if(run()){
+    const keys=["Cₚ","Cf","y⁺"];
+    for(let k=0;k<3;k++)row("values",keys[k],short(run().arr[3*selected+k]));
+    if(value()<3&&ref()){
+      const i=3*selected+value();
+      row("values","Reference "+keys[value()],short(ref().arr[i]));
+      row("values","Δ "+keys[value()],short(run().arr[i]-ref().arr[i]));
+    }
+  }
+}
+const poses={angle:[-2.31,.58],top:[-Math.PI/2,Math.PI/2],bottom:[-Math.PI/2,-Math.PI/2],side:[-Math.PI/2,0],nose:[-Math.PI,0]};
+let centre=[0,0,0], pan=[0,0], zoom=1, scaleFactor=1, radius=1, alpha=-2.31,beta=.58, frame=0;
+let right,up,eye;
+function axes(){
+  const s=Math.sin(alpha),c=Math.cos(alpha),v=Math.sin(beta),w=Math.cos(beta);
+  right=[-s,c,0];up=[-c*v,-s*v,w];eye=[c*w,s*w,v];
+}
+const dot=(u,v)=>u[0]*v[0]+u[1]*v[1]+u[2]*v[2];
+function view(pose){
+  if(pose){[alpha,beta]=poses[pose];selected=-1;probe()}
+  axes();
+  for(const name of Object.keys(poses))$(name).setAttribute("aria-pressed",name===pose?"true":"false");
+  const lo=[Infinity,Infinity,Infinity],hi=lo.map(x=>-x);
+  for(const p of patches){
+    if(!visible(p))continue;
+    for(let j=0;j<(p.nx+1)*(p.ny+1);j++){
+      const i=(p.node+j)*3;
+      for(let s=1;s>=($mirror.checked?-1:1);s-=2){
+        const pt=[xyz[i],s*xyz[i+1],xyz[i+2]];
+        let k=0;
+        for(const dir of [right,up,eye]){
+          const t=dot(dir,pt);
+          lo[k]=Math.min(lo[k],t);hi[k]=Math.max(hi[k],t);k++;
+        }
+      }
+    }
+  }
+  const span=lo.map((x,i)=>hi[i]-x);
+  radius=Math.hypot(...span);
+  centre=right.map((x,k)=>.5*(x*(lo[0]+hi[0])+up[k]*(lo[1]+hi[1])+eye[k]*(lo[2]+hi[2])));
+  scaleFactor=Math.min(.9*canvas.clientWidth/Math.max(span[0],1e-12),.76*canvas.clientHeight/Math.max(span[1],1e-12));
+  pan=[0,16];zoom=1;
+  schedule();
+}
+function orientation(){
+  const ctx=$("orient").getContext("2d");
+  ctx.clearRect(0,0,180,180);
+  ctx.lineWidth=4;ctx.lineCap="round";ctx.font="bold 24px -apple-system, sans-serif";ctx.textAlign="center";
+  for(const k of [0,1,2].sort((i,j)=>eye[i]-eye[j])){
+    ctx.strokeStyle=ctx.fillStyle=["#b43e22","#00745d","#13588b"][k];
+    const x=right[k],y=-up[k];
+    ctx.beginPath();ctx.moveTo(90,90);ctx.lineTo(90+x*52,90+y*52);ctx.stroke();
+    ctx.fillText("xyz"[k],90+x*72,97+y*72);
+  }
+}
+function draw(pick){
+  if(!gl||gl.isContextLost())return;
+  const w=canvas.clientWidth,h=canvas.clientHeight,ratio=Math.min(devicePixelRatio||1,2);
+  if(w<1||h<1)return;
+  if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)){
+    canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
+  }
+  axes();
+  gl.bindFramebuffer(gl.FRAMEBUFFER,pick?pickTarget:null);
+  gl.viewport(0,0,pick?1:canvas.width,pick?1:canvas.height);
+  gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  const s=scaleFactor*zoom;
+  for(const [name,vector] of Object.entries({right,eye,up,centre}))uniform(name,"3fv",vector);
+  uniform("depth","1f",1/radius);uniform("mag","2f",2*s/w,2*s/h);uniform("pan","2f",2*pan[0]/w,2*pan[1]/h);
+  uniform("size","2f",pick?w:1,pick?h:1);
+  uniform("offset","2f",pick?w-2*pick.x:0,pick?2*pick.y-h:0);
+  uniform("pick","1i",pick?1:0);uniform("grid","1i",$("mesh").checked?1:0);uniform("field","1i",value());
+  uniform("limits","2fv",bounds);uniform("ramp","3fv",palette.flatMap(color));
+  for(let sign=1;sign>=($mirror.checked?-1:1);sign-=2){
+    uniform("mirror","1f",sign);
+    uniform("selected","1i",sign===mirrorPick?selected:-1);
+    for(const p of patches){
+      if(!visible(p))continue;
+      gl.bindVertexArray(p.vao);
+      uniform("first","1i",p.start);
+      uniform("block","3fv",color(categorical[(p.block-1)%categorical.length]));
+      gl.drawArraysInstanced(gl.TRIANGLES,0,6,p.count);
+    }
+  }
+  gl.bindVertexArray(null);
+  if(pick){
+    const pixel=new Uint8Array(4);
+    gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    selected=(pixel[0]+256*pixel[1]+65536*pixel[2])-1;
+    mirrorPick=pixel[3]===128?-1:1;
+    probe();schedule();return;
+  }
+  if(selected>=0){
+    const pt=centre.map((v,k)=>samples[4*selected+k]*(k===1?mirrorPick:1)-v);
+    $("marker").style.left=(w/2+pan[0]+s*dot(right,pt))+"px";
+    $("marker").style.top=(h/2-pan[1]-s*dot(up,pt))+"px";
+    $("marker").hidden=false;
+  }
+  orientation();
+}
+function schedule(){
+  if(frame)return;
+  const render=()=>{frame=0;draw()};
+  frame=document.hidden?setTimeout(render,16):requestAnimationFrame(render);
+}
+function zoomTo(mult,x=0,y=0){
+  const next=Math.max(.15,Math.min(90,zoom*mult));
+  pan=[x+(pan[0]-x)*next/zoom,y+(pan[1]-y)*next/zoom];
+  zoom=next;schedule();
+}
+function turn(dx,dy){
+  alpha-=dx*.008;beta=Math.max(-Math.PI/2,Math.min(Math.PI/2,beta+dy*.008));
+  for(const pose of Object.keys(poses))$(pose).setAttribute("aria-pressed","false");
+  if(selected>=0){selected=-1;probe()}
+  schedule();
+}
+const touches=new Map();
+function pinch(){
+  const [[a,b],[c,d]]=Array.from(touches.values());
+  return [(a+c)/2,(b+d)/2,Math.max(2,Math.hypot(a-c,b-d))];
+}
+let drag=null;
+canvas.onpointerdown=e=>{
+  if(e.button!==0||touches.size>=2)return;
+  if(e.pointerType==="touch"){
+    touches.set(e.pointerId,[e.clientX,e.clientY]);
+    if(touches.size===2){
+      canvas.setPointerCapture(e.pointerId);
+      drag=null;return;
+    }
+  }
+  if(drag)return;
+  canvas.setPointerCapture(e.pointerId);
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,move:false,pan:e.shiftKey};
+};
+canvas.onpointermove=e=>{
+  if(touches.has(e.pointerId)){
+    if(touches.size===2){
+      const [x,y,d]=pinch();
+      touches.set(e.pointerId,[e.clientX,e.clientY]);
+      const [u,v,newD]=pinch(),box=canvas.getBoundingClientRect();
+      zoomTo(newD/d,x-box.left-box.width/2,box.height/2-y+box.top);
+      pan[0]+=u-x;pan[1]-=v-y;return;
+    }
+    touches.set(e.pointerId,[e.clientX,e.clientY]);
+  }
+  if(!drag||drag.id!==e.pointerId)return;
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  if(!drag.move&&Math.hypot(dx,dy)<4)return;
+  drag.move=true;drag.x=e.clientX;drag.y=e.clientY;
+  if(drag.pan){pan[0]+=dx;pan[1]-=dy;schedule()}
+  else turn(dx,dy);
+};
+canvas.onpointerup=e=>{
+  touches.delete(e.pointerId);
+  if(!drag||drag.id!==e.pointerId)return;
+  const box=canvas.getBoundingClientRect();
+  if(!drag.move)draw({x:e.clientX-box.left,y:e.clientY-box.top});
+  drag=null;
+};
+canvas.onlostpointercapture=canvas.onpointercancel=e=>{touches.delete(e.pointerId);if(drag&&drag.id===e.pointerId)drag=null};
+canvas.addEventListener("wheel",e=>{
+  e.preventDefault();const box=canvas.getBoundingClientRect();
+  zoomTo(Math.exp(Math.max(-1,Math.min(1,-e.deltaY*(e.deltaMode ? .04 : .002)))),e.clientX-box.left-box.width/2,box.height/2-e.clientY+box.top);
+},{passive:false});
+canvas.onkeydown=e=>{
+  const key=e.key;
+  if(key==="+"||key==="=")zoomTo(1.28);
+  else if(key==="-")zoomTo(1/1.28);
+  else if(key==="Home")view("angle");
+  else if(key.startsWith("Arrow")){
+    const dx=key==="ArrowRight"?12:key==="ArrowLeft"?-12:0;
+    const dy=key==="ArrowDown"?12:key==="ArrowUp"?-12:0;
+    if(e.shiftKey){pan[0]+=dx;pan[1]-=dy;schedule()}else turn(dx,dy);
+  }else return;
+  e.preventDefault();
+};
+for(const pose of Object.keys(poses))$(pose).onclick=()=>view(pose);
+$("plus").onclick=()=>zoomTo(1.4);$("minus").onclick=()=>zoomTo(1/1.4);
+$("reset").onclick=()=>view();
+$("clear").onclick=()=>{selected=-1;probe();schedule()};
+$("mesh").onchange=schedule;
+$run.onchange=$ref.onchange=$field.onchange=$("range").onchange=update;
+$mirror.onchange=$part.onchange=()=>{selected=-1;update();view()};
+window.addEventListener("error",e=>{$("error").textContent=e.message});
+canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();$("error").textContent="Graphics interrupted. Reload this file to restore the view."});
+try{
+  start();
+  let last=canvas.clientWidth+"x"+canvas.clientHeight;
+  new ResizeObserver(()=>{
+    const key=canvas.clientWidth+"x"+canvas.clientHeight;
+    if(key!==last){last=key;view()}
+  }).observe(canvas);
+}catch(e){$("error").textContent=e.message}
+</script>
+</body>
+</html>

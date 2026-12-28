@@ -61,7 +61,7 @@ Residual = root mean square over all cells of (sum of outward fluxes - source x 
 `alpha_deg`, `status`, `total` and `walls`: {name: ...}, each with `cl, cd, cd_pressure, cd_friction, cy, cm`. WALL lines with the same name are added.
 
 ## surface.csv
-`wall_name,x,y,z,cp,cf,yplus` at the centres of the wall faces, in the order of the map file.
+`wall_name,x,y,z,cp,cf,yplus` in map order, at the projection of each first cell centre onto its wall face plane. For a skewed cell this can differ from the mean of the four corners. A [wall viewer](../../docs/reproduce.md#inspect-the-wall-mesh-and-solutions) checks these positions against the grid and displays the samples on their respective quadrilaterals.
 
 ## fields.bin, fields.json
 float32, little-endian, interior cells only. Order: variable, block, k, j, i, with i fastest.

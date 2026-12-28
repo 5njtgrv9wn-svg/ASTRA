@@ -59,3 +59,22 @@ The following digests identify the display grid used in the study. Machine and t
 59ef6a3e2b593e485e70c8c2a58fdd9e92001a01f23253d19b5b4a0616fc0985  grid.x
 69a5697d7690578990d040de716dcf4b32c317e12a2502ae21829ea701a7d72c  grid.nmf
 ```
+
+## Inspect the wall mesh and solutions
+
+[The viewer](../tools/walls.py) creates a self-contained HTML file for a WebGL 2 browser. A checked grid with WALL patches is sufficient to inspect the geometry and wall blocks. Add one or more runs on that grid to see fields and differences. Pick a new output file each time. For the display example above, run
+
+```sh
+g=grids/crm_wbt_display/display
+d=runs/crm_wbt_display/display
+python3 tools/walls.py "$g" --mirror --out runs/mesh.html
+python3 tools/walls.py "$g" "$d/sst355_roe_albada" "$d/sa_roe_weno" \
+  "$d/sa_qcr_roe_weno" --mirror --out runs/aircraft.html
+open runs/aircraft.html
+```
+
+- Orbit by dragging. Shift-drag pans and scrolling zooms about the pointer. On a touch screen pinch to zoom and pan. With the scene focused, use the arrow keys, +, − and Home. Choose a surface to fit the view to it. Zoom in to resolve individual grid lines.
+- Select a face for the wall name, block and side, its one-based row number in the data, the sample location and all three fields. The [definitions](../solver/docs/OUTPUT.md#definitions) use free-stream dynamic pressure. The colors are constant over each face, with no interpolation between samples. The default scales stay fixed across solutions. Full range expands or contracts a scale to cover the selected field.
+- Use `--mirror` only for the positive-y half of a symmetric model. The extra half is a reflection. Face counts and coordinates always refer to the actual mesh. In a two-dimensional case the viewer shows the extruded one-cell strip.
+- A comparison subtracts the chosen reference field at corresponding faces. Forces and the percentage of the selected area with negative streamwise shear refer to the active solution. Area is the magnitude of each face vector. Negative signed skin friction alone cannot identify a three-dimensional separation line. The display runs differ in incidence. The SSTm and SA setups also use different reconstruction limiters.
+- The reader checks the block dimensions, wall names, face counts and projected sample coordinates in solver order against the map and PLOT3D data. Matching walls alone cannot certify identical volume coordinates, flow conditions or convergence. Stalled runs are labeled. Use the original CSV files for numerical analysis. The browser receives 32-bit coordinates and scalar data. Only the geometry and block views use shading.

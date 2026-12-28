@@ -6,28 +6,16 @@ from pathlib import Path
 import struct
 
 if __package__:
+    from .wall_geometry import face_metrics
     from .memory import read_grid, require
 else:
+    from wall_geometry import face_metrics
     from memory import read_grid, require
 
 
 SPAN = 1.47601797621980  # Last wing section in sharp root chords, before the rounded cap.
 # Wake cells, chordwise faces per side, spanwise wing faces (mesh/src/roundtip3d.hpp).
 PATCH = {"coarse": (18, 63, 24), "medium": (24, 84, 32), "fine": (36, 126, 48)}
-
-
-def _geometry(wall, outer):
-    """Reproduce the face vector and the wall projection used by solver/core/mesh.cpp."""
-    a, b, c, d = wall
-    u = [x-y for x, y in zip(d, a)]
-    v = [x-y for x, y in zip(c, b)]
-    normal = [u[i-2]*v[i-1] - u[i-1]*v[i-2] for i in range(3)]
-    length = math.hypot(*normal)
-    require(math.isfinite(length) and length > 0, "invalid M6 wing area")
-    face = [sum(axis)/4 for axis in zip(*wall)]
-    cell = [sum(axis)/8 for axis in zip(*wall, *outer)]
-    scale = sum((x-y)*n for x, y, n in zip(face, cell, normal)) / length**2
-    return 0.5*length, tuple(x+scale*n for x, n in zip(cell, normal))
 
 
 def _faces(path, grid, wake, side, span):
@@ -51,7 +39,7 @@ def _faces(path, grid, wake, side, span):
     for i in range(2*side):
         for k in range(span):
             wall, outer = ([points[j,t][s] for s in (i,i+1) for t in (k,k+1)] for j in (0,1))
-            yield _geometry(wall, outer)
+            yield face_metrics(wall, outer)
 
 
 def shear_metrics(grid_path, run_path):

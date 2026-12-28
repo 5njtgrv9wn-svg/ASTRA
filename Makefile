@@ -8,6 +8,7 @@ sample:
 	solver/bin/cfd --case cases/naca0012_a10_comp.json --grid grids/naca0012/coarse --out runs/sample --device gpu
 check: all
 	python3 tools/test_memory.py
+	python3 tools/test_walls.py
 	python3 tools/test_m6_a606.py
 	python3 tools/test_m6_shear.py
 	python3 -m model.check_cases
