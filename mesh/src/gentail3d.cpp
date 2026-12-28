@@ -17,7 +17,6 @@ namespace {
 double smooth(double t) { t = std::clamp(t, 0.0, 1.0); return t * t * (3 - 2 * t); }
 struct P2 { double a = 0, b = 0; };
 P2 mix(const P2& p, const P2& q, double t) { return {p.a + t * (q.a - p.a), p.b + t * (q.b - p.b)}; }
-Vec3 mix(const Vec3& p, const Vec3& q, double t) { return add(p, sub(q, p), t); }
 void parallel(int n, const std::function<void(int)>& f) { Builder::parallel(n, f); }
 
 Grid read_grid(const std::string& dir) {
@@ -452,8 +451,18 @@ struct Tail {
     double turn = 0; for (int i = 0; i < n; ++i) turn += dot(cross(sub(X[id(i + 1, 0)], X[id(i, 0)]), sub(X[id(i, 1)], X[id(i, 0)])), no[id(i, 0)]); const double sg = turn > 0 ? 1 : -1;
     Vec count(size_t(n) * L, 1); double delta = 0.5;
     auto sine = [&](int i, int l, int e, const Vec3* y, size_t v) { auto P = [&](int r) -> const Vec3& { const size_t q = corner(i, l, r & 3); return y && q == v ? *y : X[q]; }; const Vec3 f = sub(P(e + 1), P(e)), g_ = sub(P(e + 3), P(e)); return std::array<double, 3>{sg * dot(cross(f, g_), no[corner(i, l, e)]), dot(f, f), dot(g_, g_)}; };
-    auto cost = [&](int i, int l, const Vec3& y) { double c = 0; const size_t v = id(i, l); for (int a : {-1, 0}) for (int b : {-1, 0}) for (int e = 0; e < 4; ++e) {
-      const size_t q = id(i + a, l + b); const double lf = std::exp(len[q][size_t(e)]), lg = std::exp(len[q][size_t((e + 3) & 3)]); const auto z = sine(i + a, l + b, e, &y, v); const double J = z[0] / (lf * lg), H = 0.5 * (J + std::sqrt(J * J + delta * delta)); c += count[q] * ((z[1] / (lf * lf) + z[2] / (lg * lg)) / H + 0.5 * (J * J + 1) / H); } return c; };
+    auto cost = [&](int i, int l, const Vec3& y) {
+      double c = 0;
+      const size_t v = id(i, l);
+      for (int a : {-1, 0}) for (int b : {-1, 0}) for (int e = 0; e < 4; ++e) {
+        const size_t q = id(i + a, l + b);
+        const double lf = std::exp(len[q][size_t(e)]), lg = std::exp(len[q][size_t((e + 3) & 3)]);
+        const auto z = sine(i + a, l + b, e, &y, v);
+        const double J = z[0] / (lf * lg), H = 0.5 * (J + std::sqrt(J * J + delta * delta));
+        c += count[q] * ((z[1] / (lf * lf) + z[2] / (lg * lg)) / H + 0.5 * (J * J + 1) / H);
+      }
+      return c;
+    };
     auto low = [&](int i, int l) { double w = 1; for (int e = 0; e < 4; ++e) { const auto z = sine(i, l, e, nullptr, 0); w = std::min(w, z[0] / std::sqrt(z[1] * z[2] + 1e-300)); } return w; };
     auto report = [&](const char* w) { double a = 1; int bi = 0, bl = 0; for (int l = 0; l < L; ++l) for (int i = 0; i < n; ++i) if (const double x = low(i, l); x < a) { a = x; bi = i; bl = l; } std::printf("mesh round the root %s: smallest angle %.1f at column %d layer %d\n", w, std::asin(a) * 180 / M_PI, bi + 1, bl + 1); };
     report("from the plan");

@@ -1328,6 +1328,7 @@ struct Builder {
   }
 };
 
+#ifndef GENWB3D_AS_PART
 void report(const Grid& g) {
   std::printf("%s %s: %lld cells in %zu blocks\n", g.case_name.c_str(), g.level.c_str(), (long long)g.cells(), g.blocks.size());
   const Block &A = g.blocks[0], &B = g.blocks[1]; const int n = A.ni - 1, jn = (A.nj - 1) * 45 / 96, kn = (A.nk - 1) * 45 / 108, kt = (B.nk - 1) * 42 / 72;
@@ -1341,6 +1342,7 @@ void report(const Grid& g) {
   growth(g, "past tip, all", 1, 2, 0, n, 0, B.nj - 1, 0, B.nk - 1);
   growth(g, "symmetry line on the body", 0, 0, 0, n, A.nj - 1, A.nj - 1, 0, 0);
 }
+#endif
 }  // namespace
 
 #ifndef GENWB3D_AS_PART                                  // gentail3d.cpp includes this file for the wing sections and the cap pattern
