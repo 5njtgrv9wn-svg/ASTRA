@@ -24,7 +24,7 @@ struct GpuSolver::Impl {
   int rows = 0, lines_total = 0, chunk = 0;
   double seconds = 0, total_bytes = 0;
 
-  Impl(Solver<float>& host, bool fast, bool keep) : s(host), N(size_t(host.g.total)) {
+  Impl(Solver<float>& host, bool fast, bool keep, bool take = false) : s(host), N(size_t(host.g.total)) {
     dev = MTLCreateSystemDefaultDevice();
     if (!dev) throw std::runtime_error("no Metal device");
     queue = [dev newCommandQueue];
@@ -39,7 +39,23 @@ struct GpuSolver::Impl {
       pso[n.UTF8String] = q;
     }
     make(B_GEO, GEO_FIELDS * 4 * N);
-    make(B_Q, 7 * 4 * N); make(B_QOLD, 7 * 4 * N);
+    float* geo = ptr<float>(B_GEO);
+    auto put = [&](int field, Arr<float>& a) {
+      memcpy(geo + size_t(field) * N, a.data(), 4 * N);
+      if (take) a.release();
+    };
+    for (int e = 0; e < 3; e++) {
+      for (int x = 0; x < 3; x++) { put(GEO_S + 3 * e + x, s.s[e][x]); put(GEO_D + 3 * e + x, s.d[e][x]); }
+      put(GEO_W + e, s.w[e]); put(GEO_DEF + e, s.defect[e]);
+    }
+    put(GEO_VOL, s.vol); put(GEO_DIST, s.dist);
+    make(B_Q, 7 * 4 * N);
+    if (take) for (size_t v = 0; v < 7; v++) {
+      memcpy(ptr<float>(B_Q) + v * N, s.q[v].data(), 4 * N);
+      s.q[v].release();
+    }
+    // Allocate workspace only once the production handoff freed the originals.
+    make(B_QOLD, 7 * 4 * N);
     make(B_DINV, 25 * 4 * N);
     if (keep) make(B_GRAD, sizeof(Grad<float>) * N); else same(B_GRAD, B_DINV, 0);
     same(B_FF, B_DINV, sizeof(Grad<float>) * N);
@@ -47,13 +63,6 @@ struct GpuSolver::Impl {
     make(B_CP, 25 * 4 * N); same(B_SC, B_CP, 0); make(B_LO, 25 * 4 * N);
     make(B_DQ, 5 * 4 * N); make(B_WORK, 5 * 4 * N); make(B_X, 2 * 4 * N);
     make(B_BTYPE, N); memcpy(ptr<char>(B_BTYPE), s.btype.data(), N);
-    float* geo = ptr<float>(B_GEO);
-    auto put = [&](int field, const Arr<float>& a) { memcpy(geo + size_t(field) * N, a.data(), 4 * N); };
-    for (int e = 0; e < 3; e++) {
-      for (int x = 0; x < 3; x++) { put(GEO_S + 3 * e + x, s.s[e][x]); put(GEO_D + 3 * e + x, s.d[e][x]); }
-      put(GEO_W + e, s.w[e]); put(GEO_DEF + e, s.defect[e]);
-    }
-    put(GEO_VOL, s.vol); put(GEO_DIST, s.dist);
     size_t nj = s.g.ghost_dst.size(), nf = s.g.bfaces.size();
     make(B_DST, 4 * nj); make(B_SRC, 4 * nj);
     if (nj) { memcpy(ptr<int>(B_DST), s.g.ghost_dst.data(), 4 * nj); memcpy(ptr<int>(B_SRC), s.g.ghost_src.data(), 4 * nj); }
@@ -206,6 +215,10 @@ struct GpuSolver::Impl {
 };
 
 GpuSolver::GpuSolver(Solver<float>& host, bool fast, bool keep) : p(new Impl(host, fast, keep)) { upload_constants(); upload_state(); }
+GpuSolver::GpuSolver(Solver<float>& host, TakeHost) : p(new Impl(host, false, false, true)) {
+  upload_constants();
+  share_with_host();
+}
 GpuSolver::~GpuSolver() { wait(); }
 
 void GpuSolver::upload_constants() {
@@ -227,12 +240,12 @@ void GpuSolver::share_with_host() {
   float *geo = p->ptr<float>(B_GEO), *q = p->ptr<float>(B_Q);
   size_t N = p->N;
   for (size_t e = 0; e < 3; e++) {
-    for (size_t x = 0; x < 3; x++) { s.s[e][x].borrow(geo + (GEO_S + 3 * e + x) * N); s.d[e][x].borrow(geo + (GEO_D + 3 * e + x) * N); }
-    s.w[e].borrow(geo + (GEO_W + e) * N); s.defect[e].borrow(geo + (GEO_DEF + e) * N);
+    for (size_t x = 0; x < 3; x++) { s.s[e][x].borrow(geo + (GEO_S + 3 * e + x) * N, N); s.d[e][x].borrow(geo + (GEO_D + 3 * e + x) * N, N); }
+    s.w[e].borrow(geo + (GEO_W + e) * N, N); s.defect[e].borrow(geo + (GEO_DEF + e) * N, N);
   }
-  s.vol.borrow(geo + GEO_VOL * N); s.dist.borrow(geo + GEO_DIST * N);
-  for (size_t v = 0; v < 7; v++) { s.q[v].borrow(q + v * N); s.q_old[v].release(); }
-  s.mut.borrow(p->ptr<float>(B_TV) + TV_MUT * N);
+  s.vol.borrow(geo + GEO_VOL * N, N); s.dist.borrow(geo + GEO_DIST * N, N);
+  for (size_t v = 0; v < 7; v++) { s.q[v].borrow(q + v * N, N); s.q_old[v].release(); }
+  s.mut.borrow(p->ptr<float>(B_TV) + TV_MUT * N, N);
 }
 void GpuSolver::residual() { p->fill_ghosts(); p->gradients(); p->fluxes(); }
 void GpuSolver::advance(double cfl) {

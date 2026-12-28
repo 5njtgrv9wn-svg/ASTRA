@@ -33,7 +33,7 @@ solver/bin/cfd --case cases/crm_wbt.json --grid grids/crm_wbt/coarse \
   --out runs/aircraft --device gpu --sst-a1 0.355 --flux roe --limiter van_albada
 ```
 
-The script retrieves the [NASA CRM IGES files](https://commonresearchmodel.larc.nasa.gov/geometry/iges-files/) if needed, verifies the source bytes, builds the wing-body and tail surfaces, and checks the generated grids. See [reproduction instructions](docs/reproduce.md) for the regular refinement series and the larger display run. On the test Mac the latter used about 9.6 GB and took 2.3 hours for SST. Start with the coarse grid and schedule the large jobs one at a time.
+The script retrieves the [NASA CRM IGES files](https://commonresearchmodel.larc.nasa.gov/geometry/iges-files/) if needed, verifies the source bytes, builds the wing-body and tail surfaces, and checks the generated grids. See [reproduction instructions](docs/reproduce.md) for the regular refinement series and the larger display run. The earlier display calculation took about 2.3 hours for SST. [Estimate memory for your own mesh](docs/memory.md) with `python3 tools/memory.py grids/crm_wbt/coarse`. The display grid alone requires 8.81 GiB of shared Metal buffers. Allow for other host arrays, the operating system and concurrent applications.
 
 ## Numerical methods
 

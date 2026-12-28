@@ -10,6 +10,10 @@ class GpuSolver {
  public:
   // keep_gradients: give the gradients memory of their own instead of sharing it with the implicit step.
   explicit GpuSolver(Solver<float>& host, bool fast_math = false, bool keep_gradients = false);
+  // Production handoff. Consumes the initialized host state and geometry.
+  // On failure discard the host. On success the GPU owns the shared arrays.
+  struct TakeHost {};
+  GpuSolver(Solver<float>& host, TakeHost);
   ~GpuSolver();
 
   // Host to GPU. Call only while the GPU is idle.

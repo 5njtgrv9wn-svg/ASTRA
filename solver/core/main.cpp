@@ -60,7 +60,12 @@ int main(int argc, char** argv) {
            g.two_d ? "2-D" : "3-D", c.mach, c.reynolds, c.incompressible ? "incompressible" : "compressible", o.precision.c_str(),
            c.turbulence_model.c_str(), c.qcr ? " with QCR" : "", FLUXES[size_t(su.flux)], LIMITERS[size_t(su.limiter)], su.vortex ? "on" : "off", su.a1);
     // On the GPU the mesh points and metrics are not needed any more once the solver has its own copies.
-    auto spare = [&] { m = Metrics{}; for (auto& B : g.blocks) { B.x = {}; B.y = {}; B.z = {}; } };
+    auto spare = [&] {
+      m = Metrics{};
+      // Empty initializer lists can leave the vector capacity allocated.
+      for (auto& B : g.blocks)
+        for (auto* v : {&B.x, &B.y, &B.z}) std::vector<double>().swap(*v);
+    };
     return o.precision == "single" ? run_cpu<float>(o, c, g, m, su, o.device == "gpu" ? make_gpu_device : nullptr, spare) : run_cpu<double>(o, c, g, m, su);
   } catch (std::exception& e) { fprintf(stderr, "cfd: error: %s\n", e.what()); return 1; }
 }

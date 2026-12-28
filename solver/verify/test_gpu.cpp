@@ -171,6 +171,42 @@ static void test_iterations(const Mesh& M, bool fast, int count) {
   line(e < 1e-3, "wall forces through the host", fmt("relative difference to double %.2e", e, 0, 0));
 }
 
+// Exercise the production handoff independently of the diagnostic constructor.
+// The borrowed geometry and state must keep their lengths for writes and restarts.
+static void test_handoff(const Mesh& m) {
+  Setup su = make_setup(m.c, m.g);
+  Solver<float> a(m.c, m.g, m.m, su), b(m.c, m.g, m.m, su);
+  wavy_state(a, 0.05);
+  wavy_state(b, 0.05);
+  GpuSolver copy(a), staged(b, GpuSolver::TakeHost{});
+  auto equal = [&](const char* name) {
+    size_t n, k;
+    const float* x = copy.data(name, &n);
+    const float* y = staged.data(name, &k);
+    return n && n == k && std::memcmp(x, y, n*sizeof(float)) == 0;
+  };
+  const size_t n = m.g.total;
+  auto check = [&](const Arr<float>& array, const char* name, int plane) {
+    return array.size() == n && array.data() == staged.data(name) + plane*n;
+  };
+  bool views = check(b.vol, "geo", GEO_VOL) && check(b.dist, "geo", GEO_DIST) && check(b.mut, "tv", TV_MUT);
+  for (int v = 0; v < 7; ++v) views &= check(b.q[v], "q", v) && b.q_old[v].empty();
+  for (int d = 0; d < 3; ++d) {
+    views &= check(b.w[d], "geo", GEO_W+d) && check(b.defect[d], "geo", GEO_DEF+d);
+    for (int x = 0; x < 3; ++x)
+      views &= check(b.s[d][x], "geo", GEO_S+3*d+x) && check(b.d[d][x], "geo", GEO_D+3*d+x);
+  }
+  line(views && copy.bytes() == staged.bytes() && equal("geo") && equal("q"), "staged geometry and initial state", m.name);
+  for (auto* g : {&copy, &staged}) {
+    g->residual();
+    for (int i = 0; i < 4; ++i) { g->save(); g->advance(5); g->residual(); }
+    g->commit(); g->wait();
+  }
+  line(equal("q") && equal("tv") && equal("res") && equal("q_old"), "staged update and backup", m.name);
+  staged.restore();
+  line(std::memcmp(staged.data("q"), copy.data("q_old"), 7*n*sizeof(float)) == 0, "staged state restore", m.name);
+}
+
 // Every stage at full size, repeated, must give the bits that 32 threads at a time give.
 static void test_repeat(const Mesh& M, bool fast, int repeats) {
   Setup su = make_setup(M.c, M.g);
@@ -216,6 +252,8 @@ int main(int argc, char** argv) {
     Case comp = box_case(0.7), inc = box_case(0.15);
     comp.alpha_deg = 2; comp.vortex = 0;
     auto both = [&](const Mesh& m) { test_stages(m, fast); test_iterations(m, fast, 50); };
+    with(test_handoff, add("3D multiblock transfer", make_box(a), comp));
+    with(test_handoff, add("incompressible transfer", make_box(b), inc));
     with(both, add("wavy box cut along j", make_box(a), comp));
     // The other schemes and models.
     auto variant = [&](const char* name, int flux, int lim, bool sa, bool qcr) {

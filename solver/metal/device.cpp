@@ -5,7 +5,7 @@ namespace {
 struct GpuDevice : Device {
   Solver<float>& s;
   GpuSolver G;
-  explicit GpuDevice(Solver<float>& host) : s(host), G(host) { G.share_with_host(); }
+  explicit GpuDevice(Solver<float>& host) : s(host), G(host, GpuSolver::TakeHost{}) {}
   void finish() {
     G.residual(); G.norms_later(); G.commit(); G.wait();
     G.download_walls();

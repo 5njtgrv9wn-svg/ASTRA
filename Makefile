@@ -7,6 +7,7 @@ sample:
 	tools/grids.sh 1 coarse
 	solver/bin/cfd --case cases/naca0012_a10_comp.json --grid grids/naca0012/coarse --out runs/sample --device gpu
 check: all
+	python3 tools/test_memory.py
 	python3 -m model.check_cases
 	sh model/tests/run.sh
 	$(MAKE) -C mesh test

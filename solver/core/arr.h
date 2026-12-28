@@ -30,7 +30,8 @@ template <class T> class Arr {
     n = m; own = true;
   }
   void assign(size_t m, T v) { zeros(m); for (size_t i = 0; i < m; i++) p[i] = v; }
-  void borrow(T* q) { size_t m = n; release(); p = q; n = m; }      // same length; the caller has put the values there
+  void borrow(T* q, size_t m) { release(); p = q; n = m; }
+  void borrow(T* q) { borrow(q, n); }      // same length; the caller has put the values there
   void release() { if (own && p) munmap(p, n * sizeof(T)); p = nullptr; n = 0; own = false; }
   T& operator[](size_t i) { return p[i]; }
   const T& operator[](size_t i) const { return p[i]; }
