@@ -1,8 +1,9 @@
 # Reference data
 
 Files marked * were converted from NASA's files on 23 Dec 2026 by `model/convert_reference.py` and
-`model/convert_rae2822.py`; fetch the originals using [the download guide](downloads/README.md). The others were copied from PLAN.md section 3.1.
-Source tags are those of PLAN.md section 12. Lines starting with `#` are header lines; an empty field means no value.
+`model/convert_rae2822.py`. Fetch the originals using [the download guide](downloads/README.md).
+The other stage inputs came from section 3.1 of the [original plan](../PLAN.md).
+Section 12 lists the source tags. Lines starting with `#` are headers. Empty fields indicate missing values.
 
 ## Present
 
@@ -22,9 +23,11 @@ Source tags are those of PLAN.md section 12. Lines starting with `#` are header 
 | `onera_m6/forces_cfl3d_sa.csv` | CL, CD on three meshes, Spalart-Allmaras | S5 |
 | `crm_wb/dpw5_medians.csv` | workshop median angle, CD, CM on four meshes | S6 |
 
-## Missing
+## Additional aircraft comparisons
 
-| Item | Will come from | Needed for |
-|---|---|---|
-| CRM wind-tunnel data | S7, tunnel results page | pressure and force comparison |
-| Reference data for the CRM with tail | to be located (PLAN.md section 3) | stage 4b; none is listed in `cases/crm_wbt.json` |
+The [CRM with horizontal tail study](../docs/crm-study.md) uses the revised NASA National Transonic Facility Test 197 data and the Fourth Drag Prediction Workshop results. The [comparison tool](../tools/crm_compare.py) reads the tunnel archives separately from the stage inputs. The study explains how to reproduce the matched-lift comparison and the differences in geometry and test conditions.
+
+- [Forces and moments](../docs/results/crm_force_deltas.csv)
+- [Wing pressure differences](../docs/results/crm_pressure_deltas.csv) and [summary](../docs/results/crm_ntf_summary.csv)
+
+The [additional ONERA M6 analysis](../docs/m6_a606.md) uses the 271 pressure taps in `onera_m6/cp_experiment_a606.csv`. The stage 3 baseline uses the 3.06° data.
