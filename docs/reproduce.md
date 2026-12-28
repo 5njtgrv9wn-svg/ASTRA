@@ -31,6 +31,8 @@ Use `python3 solver/tools/stage.py 2b` to regenerate a report from existing resu
 
 To test additional measured NACA 0012 angles, run `python3 tools/polar.py --out runs/polar`. It runs 18 calculations at six incidences across three levels. The script reports each comparison, returns 1 if any miss the limits and preserves individual histories. Four drag comparisons missed the limits in the published run. For a shorter trial add `--levels coarse`. To render a complete SSTm result use `python3 tools/plot_polar.py runs/polar/polar.csv runs/polar/polar.svg`.
 
+The [supplementary ONERA M6 case](m6_a606.md) compares run 565 at 6.06° on the standard meshes with two values of the SSTm stress limiter. It uses its own paired driver and separate output folders.
+
 The [additional aircraft comparison](crm-study.md) uses NASA Test 197. Run `python3 tools/crm_compare.py --forces-only --out runs/crm-force` to check the lift-matched force differences directly from the public run table. The pressure diagnostics require the wing surfaces and grids from all nine calculations.
 
 ## Display aircraft
