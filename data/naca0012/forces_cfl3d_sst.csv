@@ -1,0 +1,14 @@
+# NACA 0012: NASA CFL3D lift and drag, SST
+# Source: [S2] https://tmbwg.github.io/turbmodels/NACA0012_validation/n0012clcd_cfl3d_sst.dat
+# Units: alpha in degrees; cl, cd dimensionless, on chord
+# Turbulence model: SST
+# Conditions: Mach 0.15, Re 6e6, fully turbulent, sharp trailing edge, compressible code
+# NACA 0012, 897x257 grid, CFL3D with SST model,
+# freestream k/a_inf^2=9.e-9
+# freestream omega*mu_inf/(rho_inf*a_inf^2)=1.e-6
+# Lifting results have point vortex farfield correction on
+# (Results here given to greater accuracy than convergence tolerance)
+alpha_deg,cl,cd
+0,-0.76275807991E-05,0.80937292380E-02
+10,0.10778080613E+01,0.12362110998E-01
+15,0.15067867358E+01,0.22186245406E-01

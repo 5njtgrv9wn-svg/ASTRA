@@ -1,0 +1,8 @@
+#!/bin/sh
+# Build and solve a stage after preparing its grids with tools/grids.sh.
+set -eu
+cd "$(dirname "$0")"
+test "$#" -eq 1 || { echo "usage: solver/run_stage {0|1|2a|2b|3|4a|4b}" >&2; exit 2; }
+make -s all
+if test "$1" = 0; then make -s check-core check-mms-full; fi
+exec python3 tools/stage.py "$1" --solve

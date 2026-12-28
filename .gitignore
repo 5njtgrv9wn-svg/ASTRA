@@ -1,0 +1,15 @@
+/grids/
+/runs/
+/figures/
+/.venv/
+__pycache__/
+*.pyc
+*.o
+.DS_Store
+/solver/bin/
+/solver/build/
+/mesh/bin/
+/mesh/build/
+/data/downloads/*
+!/data/downloads/README.md
+!/data/downloads/SHA256SUMS

@@ -1,0 +1,13 @@
+# NASA flat plate, CFL3D: drag coefficient of the plate
+# Source: [S1] https://tmbwg.github.io/turbmodels/flatplate_sst.html , file drag_convergence_sstv.dat
+# Read from that file by the solver team on 22 Dec 2026; not yet checked a second time.
+# Units: cells = count; plate is 2 long; cd dimensionless
+# Turbulence model: SST-Vm
+# Conditions: Mach 0.2, Re 5e6 per unit length, T = 540 R (300 K)
+# Reference area 2 (plate length 2 x unit span), per the flatplate_sst page, read by the solver team.
+cells,cd
+816,0.00270623102
+3264,0.00278506994
+13056,0.00282596960
+52224,0.00284557154
+208896,0.00285332397

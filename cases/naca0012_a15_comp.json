@@ -1,0 +1,35 @@
+{
+  "name": "naca0012_a15_comp",
+  "mach": 0.15,
+  "reynolds": 6000000.0,
+  "reynolds_length": 1.0,
+  "temperature_K": 300.0,
+  "alpha_deg": 15.0,
+  "target_cl": null,
+  "target_cl_tolerance": null,
+  "force_equations": "compressible",
+  "turbulence": {
+    "model": "SSTm",
+    "k_over_a2": 9e-09,
+    "mut_over_mu": 0.009
+  },
+  "reference": {
+    "area": 1.0,
+    "chord": 1.0,
+    "moment_center": [
+      0.25,
+      0.0,
+      0.0
+    ]
+  },
+  "half_model": false,
+  "sections_eta": [],
+  "data_files": [
+    "data/naca0012/forces_cfl3d_sst.csv",
+    "data/naca0012/forces_ladson_80grit.csv",
+    "data/naca0012/cp_cfl3d_sst.csv",
+    "data/naca0012/cf_cfl3d_sst.csv",
+    "data/naca0012/cp_gregory.csv",
+    "data/naca0012/cp_ladson.csv"
+  ]
+}

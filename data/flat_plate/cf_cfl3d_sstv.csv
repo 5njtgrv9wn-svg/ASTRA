@@ -1,0 +1,12 @@
+# NASA flat plate, CFL3D: skin friction coefficient at x = 0.970084
+# Source: [S1] https://tmbwg.github.io/turbmodels/flatplate_sst.html , file cf_convergence_sstv.dat
+# Read from that file by the solver team on 22 Dec 2026; not yet checked a second time.
+# Units: cells = count; plate is 2 long; cf dimensionless
+# Turbulence model: SST-Vm
+# Conditions: Mach 0.2, Re 5e6 per unit length, T = 540 R (300 K)
+cells,x,cf
+816,0.970084,0.00255183387
+3264,0.970084,0.00262624887
+13056,0.970084,0.00266477116
+52224,0.970084,0.00268299226
+208896,0.970084,0.00269085355

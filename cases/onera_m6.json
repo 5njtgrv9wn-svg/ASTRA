@@ -1,0 +1,40 @@
+{
+  "name": "onera_m6",
+  "mach": 0.84,
+  "reynolds": 14600000.0,
+  "reynolds_length": 1.0,
+  "temperature_K": 300.0,
+  "alpha_deg": 3.06,
+  "target_cl": null,
+  "target_cl_tolerance": null,
+  "force_equations": null,
+  "turbulence": {
+    "model": "SSTm",
+    "k_over_a2": 9e-09,
+    "mut_over_mu": 0.009
+  },
+  "reference": {
+    "area": 1.15315,
+    "chord": 0.80167,
+    "moment_center": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "half_model": true,
+  "sections_eta": [
+    0.2,
+    0.44,
+    0.65,
+    0.8,
+    0.9,
+    0.96,
+    0.99
+  ],
+  "data_files": [
+    "data/onera_m6/forces_cfl3d_sa.csv",
+    "data/onera_m6/cp_experiment_a306.csv",
+    "data/onera_m6/cp_cf_cfl3d_sa.csv"
+  ]
+}

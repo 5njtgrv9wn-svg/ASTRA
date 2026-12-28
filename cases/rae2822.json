@@ -1,0 +1,31 @@
+{
+  "name": "rae2822",
+  "mach": 0.729,
+  "reynolds": 6500000.0,
+  "reynolds_length": 1.0,
+  "temperature_K": 255.55555555555554,
+  "alpha_deg": 2.31,
+  "target_cl": null,
+  "target_cl_tolerance": null,
+  "force_equations": null,
+  "turbulence": {
+    "model": "SSTm",
+    "k_over_a2": 9e-09,
+    "mut_over_mu": 0.009
+  },
+  "reference": {
+    "area": 1.0,
+    "chord": 1.0,
+    "moment_center": [
+      0.25,
+      0.0,
+      0.0
+    ]
+  },
+  "half_model": false,
+  "sections_eta": [],
+  "data_files": [
+    "data/rae2822/integrated_values.csv",
+    "data/rae2822/cp_experiment.csv"
+  ]
+}

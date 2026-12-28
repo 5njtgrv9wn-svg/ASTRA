@@ -1,0 +1,12 @@
+# CRM wing-body: median of 37 solutions, fifth AIAA Drag Prediction Workshop
+# Source: [S6] https://ntrs.nasa.gov/api/citations/20130003238/downloads/20130003238.pdf ; copied from PLAN.md section 3.1
+# Units: cells in millions; alpha in degrees; cd and cd_std in counts (1 count = 0.0001); cm dimensionless
+# Turbulence model: PLAN.md does not state which models the 37 solutions used
+# Conditions: Mach 0.85, Re 5e6 on reference chord, T = 100 F, CL fixed at 0.500 +/- 0.001
+# Reference: half-model meshes; full-airplane area 594720 in^2, chord 275.80 in, moment centre x 1325.90 in, z 177.95 in
+# Caution: computed values, not measurements. cd_std is one standard deviation between solutions.
+mesh,cells_million,alpha_deg,cd_counts,cm,cd_std_counts
+Tiny,0.64,2.293,267,-0.1080,9.8
+Coarse,2.16,2.234,256,-0.1117,4.6
+Medium,5.11,2.220,253,-0.1128,3.2
+SuperFine,138,2.178,250,-0.1157,2.1

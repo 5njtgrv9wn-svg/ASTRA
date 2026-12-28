@@ -1,0 +1,12 @@
+# RAE 2822: integrated lift and drag, and shock position
+# Source: [S4] https://www.grc.nasa.gov/www/wind/valid/raetaf/raetaf04/raetaf04.html ; copied from PLAN.md section 3.1
+# Units: cl, cd dimensionless, on chord; shock position in x/c; empty = not available
+# Turbulence model: measured_integrated is an experiment; for WIND, PLAN.md does not state the model
+# Conditions: Mach 0.729, alpha 2.31 deg, Re 6.5e6, T = 460 R
+# Caution: measured_integrated cl = 0.743 is OUR ESTIMATE from integrating NASA's pressure file, not a published figure.
+# Caution: shock_x_min and shock_x_max bracket the steepest upper-surface pressure drop in that file.
+# Caution: WIND values come from the posted lift and drag forces.
+# Caution: do not mix with Case 9. PLAN.md identifies this data set as Case 6, from memory.
+quantity_source,cl,cd,shock_x_min,shock_x_max
+measured_integrated,0.743,,0.525,0.575
+wind,0.731,0.0121,,

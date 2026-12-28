@@ -1,0 +1,22 @@
+# macOS, Apple Silicon. No Python packages needed by the standard path.
+.PHONY: all check check-full sample clean
+all:
+	$(MAKE) -C mesh
+	$(MAKE) -C solver all bin/render
+sample:
+	tools/grids.sh 1 coarse
+	solver/bin/cfd --case cases/naca0012_a10_comp.json --grid grids/naca0012/coarse --out runs/sample --device gpu
+check: all
+	python3 -m model.check_cases
+	sh model/tests/run.sh
+	$(MAKE) -C mesh test
+	tools/grids.sh 1 coarse
+	$(MAKE) -C solver check
+	python3 solver/tools/test_tools.py
+check-full:
+	python3 tools/fetch_data.py all
+	$(MAKE) check
+	$(MAKE) -C solver check-mms-full
+clean:
+	$(MAKE) -C mesh clean
+	$(MAKE) -C solver clean

@@ -1,0 +1,11 @@
+# ONERA M6: NASA CFL3D lift and drag against mesh size
+# Source: [S5] https://tmbwg.github.io/turbmodels/onerawingnumerics_val_sa.html ; copied from PLAN.md section 3.1
+# Units: cells in millions; cl, cd dimensionless
+# Turbulence model: Spalart-Allmaras, NOT SST
+# Conditions: Mach 0.84, alpha 3.06 deg, Re 14.6e6 on root chord (11.7e6 on mean chord), T = 540 R
+# Reference: area 1.15315 (half wing), root chord = 1
+# Caution: our solver uses SST, so part of any difference comes from the turbulence model.
+cells_million,cl,cd
+1.08,0.2660,0.01735
+8.65,0.2664,0.01692
+69.2,0.2693,0.01696
