@@ -1,15 +1,17 @@
 """Test wall ordering and surface files independently on a synthetic PLOT3D box."""
 import base64
+import csv
 import json
+import math
 from pathlib import Path
 import struct
 import tempfile
 import unittest
 
 if __package__:
-    from . import walls
+    from . import walls, wall_loads, crm_loads
 else:
-    import walls
+    import walls, wall_loads, crm_loads
 
 
 class WallViewer(unittest.TestCase):
@@ -64,6 +66,54 @@ class WallViewer(unittest.TestCase):
         self.assertEqual(set(x[3::4]),{1.})
         self.assertEqual(x[:4],(.5,.5,0.,1.))
 
+    def test_pressure_forces(self):
+        # A 2 by 3 by 4 box. Opposite wall pairs differ in Cp by one.
+        status = walls.read(self.root,"status.json")
+        status.update(status="converged",alpha_deg=30)
+        self.put("status",status)
+        source = dict(name="uniform",reference=dict(area=12))
+        lines = [self.rows[0]]
+        for r in self.rows[1:]:
+            fields = r.split(",")
+            fields[4] = fields[0].split("_")[1]
+            lines.append(",".join(fields))
+        surface = self.root/"surface.csv"
+        surface.write_text("\n".join(lines)+"\n")
+        ca,sa = math.cos(math.pi/6),.5
+        loads = {}
+        for i,(fx,fz) in enumerate([(0,-.5),(0,1),(-3,0),(4,0),(0,0),(0,0)],1):
+            cd = ca*fx+sa*fz
+            loads[f"side_{i}"] = dict(cd=cd,cd_pressure=cd,cd_friction=0,cm=0,cl=ca*fz-sa*fx,cy=0)
+        total = {k:sum(v[k] for v in loads.values()) for k in loads["side_1"]}
+        self.put("forces",dict(status="converged",alpha_deg=30,total=total,walls=loads))
+        results = wall_loads.audit(self.root,source,[self.root])
+        self.assertEqual(len(results),7)
+        self.assertTrue(all(r["passed"] for r in results))
+        self.assertAlmostEqual(results[-1]["cd_from_cp"],ca+.5*sa)
+        self.assertAlmostEqual(results[-1]["cl_from_cp"],.5*ca-sa)
+        self.assertEqual(results[-1]["area"],52)
+        self.assertEqual(results[-1]["cf_negative"],1)
+        # Detect a wrong reference area and a changed Cp without relying
+        # on the consistency of the original force output by itself.
+        other = dict(source,reference=dict(area=24))
+        self.assertFalse(wall_loads.audit(self.root,other,[self.root])[-1]["passed"])
+        surface.write_text(surface.read_text().replace(",3,-.00001",",4,-.00001"))
+        self.assertFalse(wall_loads.audit(self.root,source,[self.root])[-1]["passed"])
+        loads["side_1"]["cd"] += .01
+        self.put("forces",dict(status="converged",alpha_deg=30,total=total,walls=loads))
+        self.assertRaises(ValueError,wall_loads.audit,self.root,source,[self.root])
+
+    def test_area_statistics(self):
+        s=wall_loads.statistics([(3,3,-1,0,0),(1,90,1,0,0),(2,7,1,0,0)])
+        self.assertEqual((s["yplus_p50"],s["yplus_p95"],s["yplus_max"]),(1,2,3))
+        self.assertEqual((s["yplus_above_1"],s["yplus_above_2"],s["cf_negative"]),(.1,.03,.03))
+        quad = [(0,0,0),(1,0,0),(0,1,0),(1,1,.2)]
+        inner = [(x,y,z+1) for x,y,z in quad]
+        _,v,a = wall_loads.geometry(quad,inner,"k−")
+        self.assertEqual(v,(.1,.1,-1))
+        self.assertAlmostEqual(a,math.sqrt(1.02))
+        self.assertRaises(ValueError,wall_loads.geometry,quad,inner,"k+")
+
     def test_mesh_only_and_untrusted_labels(self):
         self.meta["case"] = "</script><script>test</script>"
         self.put("grid",self.meta)
@@ -92,6 +142,45 @@ class WallViewer(unittest.TestCase):
         self.meta["pass"] = False
         self.put("grid",self.meta)
         self.assertRaises(ValueError,walls.extract,self.root,[])
+
+
+class AircraftLoads(unittest.TestCase):
+    def test_rotation(self):
+        first = dict(cd_from_cp=.1,cl_from_cp=.5,alpha_deg=0)
+        rotated = dict(cd_from_cp=.5,cl_from_cp=-.1,alpha_deg=90)
+        changed = dict(cd_from_cp=.2,cl_from_cp=.4,alpha_deg=0)
+        force,turn=crm_loads.decompose(first,rotated)
+        self.assertAlmostEqual(force,0.)
+        self.assertAlmostEqual(turn,.4)
+        force,turn=crm_loads.decompose(first,changed)
+        self.assertAlmostEqual(force,.1)
+        self.assertAlmostEqual(turn,0.)
+
+    def test_published_outputs(self):
+        saved=crm_loads.ROOT/"docs/results"
+        with (saved/"crm_wall_loads.csv").open() as f:
+            rows=list(csv.DictReader(f))
+        series=crm_loads.inputs(rows)
+        delta=crm_loads.changes(series)
+        self.assertEqual(sum(int(r['faces']) for r in rows if r['wall']=='total'),747344)
+        self.assertAlmostEqual(delta[-1]['net_counts'],-17.8341072,places=6)
+        with tempfile.TemporaryDirectory() as tmp:
+            target=Path(tmp)/'comparison.csv'
+            wall_loads.save(target,delta)
+            with target.open() as stream, (saved/'crm_drag_changes.csv').open() as reference:
+                actual=list(csv.DictReader(stream))
+                expected=list(csv.DictReader(reference))
+            self.assertEqual(len(actual),len(expected))
+            for r,s in zip(actual,expected):
+                self.assertEqual(r.keys(),s.keys())
+                self.assertEqual(r["component"],s["component"])
+                for key in r.keys()-{"component"}:
+                    self.assertAlmostEqual(float(r[key]),float(s[key]),places=9)
+        self.assertEqual(crm_loads.figure(series,delta),(saved/'crm_drag.svg').read_text())
+        self.assertRaises(ValueError,crm_loads.inputs,rows[:-1])
+        self.assertRaises(ValueError,crm_loads.inputs,rows[1:]+[rows[-1]])
+        rows[0]['cd_from_cp']='0.1'
+        self.assertRaises(ValueError,crm_loads.inputs,rows)
 
 
 if __name__ == "__main__":

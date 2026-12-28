@@ -13,6 +13,8 @@ The NASA Common Research Model (CRM) is a half-model with a wing, body and zero-
 
 The table uses SSTm with the transonic stress cap a₁ = 0.355, Roe flux and van Albada limiting. All 12 stage 4b checks passed, including the corresponding series with standard a₁ = 0.31. The large display mesh uses tighter shock spacing and a different tail distribution. Its drag is about 18 counts below the fine-grid result (one count is 0.0001). The refinement sequence is non-monotone. A [separate comparison with DPW-IV and NASA Test 197](crm-study.md) places the SSTm display drag 16.28 counts above the workshop CFD extrapolation and 18.28 counts above the revised wind-tunnel mean. The pressure coefficient RMS difference across 213 common taps is 0.08846. The tunnel support, wing twist and transition trips differ from the free-air calculation. Neither comparison establishes an absolute drag uncertainty.
 
+The [surface pressure integration](surface-loads.md) independently reproduced all 54 pressure drag outputs from nine solutions. Between the fine and display SSTm grids at a₁ = 0.355, pressure drag decreased by 17.98 counts and friction drag increased by 0.15. The fuselage accounts for 9.43 counts of the pressure decrease. The area-weighted 95th percentile of y⁺ was 0.497 on both meshes.
+
 ![Mach slices across the wing](results/display_mach.svg)
 
 *Seven cuts through the computed Mach field. Values within 0.06 of Mach 0.85 are transparent. See also the [surface pressure from above](results/display_top.svg).*

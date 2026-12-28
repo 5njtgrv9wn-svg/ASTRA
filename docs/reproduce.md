@@ -62,6 +62,8 @@ The following digests identify the display grid used in the study. Machine and t
 
 ## Inspect the wall mesh and solutions
 
+For the aircraft pressure loads and area-weighted y⁺, see [the surface integration](surface-loads.md#reproduce). The published table reproduces the [drag changes](results/crm_drag.svg) without rerunning the simulations.
+
 [The viewer](../tools/walls.py) creates a self-contained HTML file for a WebGL 2 browser. A checked grid with WALL patches is sufficient to inspect the geometry and wall blocks. Add one or more runs on that grid to see fields and differences. Pick a new output file each time. For the display example above, run
 
 ```sh

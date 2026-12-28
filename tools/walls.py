@@ -81,6 +81,31 @@ def patch_nodes(raw, offset, cells, ranges):
     return wall, outer, shape, "ijk"[n]+("+" if high else "−")
 
 
+def wall_patches(folder, g, info, stack):
+    """Read the node plane on the wall and the first plane inside the fluid."""
+    offsets, start = [], 4+12*len(g.cells)
+    for block in g.cells:
+        offsets.append(start)
+        start += 24 * math.prod(n+1 for n in block)
+
+    require(len(info["wall_names"]) == len(g.walls), "wrong number of wall names")
+    f = stack.enter_context((folder/"grid.x").open("rb"))
+    raw = stack.enter_context(mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ))
+    for (b, ranges), name in zip(g.walls, info["wall_names"]):
+        yield b,name,patch_nodes(raw, offsets[b], g.cells[b], ranges)
+
+
+def surface_sample(case, records, name, centre, row):
+    r = next(records, None)
+    require(r and len(r) == 7 and r[0] == name, f"wall mismatch at face {row}")
+    x,y,z,cp,cf,yp = map(float, r[1:])
+    require(all(abs(a-t) <= 6e-9*max(1, abs(t)) for a,t in zip((x,y,z), centre)),
+            f"{case} face {row} projected point differs from grid")
+    require(yp >= 0, f"negative y+ at face {row}")
+    require(all(map(math.isfinite,(cp,cf,yp))), f"nonfinite value at face {row}")
+    return cp,cf,yp
+
+
 def extract(folder, runs, mirror=False):
     folder = Path(folder)
     g = read_grid(folder)
@@ -88,18 +113,10 @@ def extract(folder, runs, mirror=False):
     require(info["pass"] is True and 0 < g.wall_faces < (1 << 24),
             "use a passed mesh with 1 to 16,777,215 wall faces")
     require(not (mirror and g.two_d), "mirror requires a three-dimensional half-model")
-    offsets, start = [], 4+12*len(g.cells)
-    for block in g.cells:
-        offsets.append(start)
-        start += 24 * math.prod(n+1 for n in block)
-
     patches, xyz, samples = [], array("f"), array("f")
     with ExitStack() as stack:
         results = [solution(Path(run), g.cells, stack) for run in runs]
-        f = stack.enter_context((folder/"grid.x").open("rb"))
-        raw = stack.enter_context(mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ))
-        for (b, ranges), name in zip(g.walls, info["wall_names"]):
-            wall, outer, (nx,ny), side = patch_nodes(raw, offsets[b], g.cells[b], ranges)
+        for b,name,(wall,outer,(nx,ny),side) in wall_patches(folder,g,info,stack):
             patches.append(dict(name=name, block=b+1, side=side, nx=nx, ny=ny,
                                 node=len(xyz)//3, start=len(samples)//4))
             for point in wall:
@@ -113,13 +130,7 @@ def extract(folder, runs, mirror=False):
                     samples.extend((*centre, area))
                     row = len(samples)//4
                     for case, records, values in results:
-                        r = next(records, None)
-                        require(r and len(r) == 7 and r[0] == name, f"wall mismatch at face {row}")
-                        x,y,z,cp,cf,yp = map(float, r[1:])
-                        require(all(abs(a-t) <= 6e-9*max(1, abs(t)) for a,t in zip((x,y,z), centre)),
-                                f"{case['case']} face {row} projected point differs from grid")
-                        require(yp >= 0, f"negative y+ at face {row}")
-                        values.extend((cp,cf,yp))
+                        values.extend(surface_sample(case["case"],records,name,centre,row))
         for meta, records, values in results:
             require(next(records, None) is None, "extra rows in surface.csv")
             meta["values"] = pack(values)

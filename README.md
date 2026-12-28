@@ -37,6 +37,8 @@ open runs/aircraft.html
 
 The [offline surface viewer](docs/reproduce.md#inspect-the-wall-mesh-and-solutions) colors each wall face by pressure, signed skin friction, wall distance or block. Select a face to inspect the sample. Omit the run folder to view a mesh before solving.
 
+The [surface load check](docs/surface-loads.md) integrates pressure on the mesh and compares the result with the solver's pressure drag for each component. On the display grid, SSTm at a₁ = 0.355 produced 17.83 fewer drag counts than on the fine grid. The largest contribution came from a decrease in fuselage pressure drag. [See the breakdown by mesh and component](docs/results/crm_drag.svg).
+
 The aircraft script retrieves the [NASA CRM IGES files](https://commonresearchmodel.larc.nasa.gov/geometry/iges-files/) if needed, verifies the source bytes, builds the wing-body and tail surfaces, and checks the generated grids. See [reproduction instructions](docs/reproduce.md) for the regular refinement series and the larger display run. The earlier display calculation took about 2.3 hours for SST. [Estimate memory for your own mesh](docs/memory.md) with `python3 tools/memory.py grids/crm_wbt/coarse`. The display grid alone requires 8.81 GiB of shared Metal buffers. Allow for other host arrays, the operating system and concurrent applications.
 
 ## Numerical methods

@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 730" role="img" aria-labelledby="title desc">
+<title id="title">Pressure and friction drag at matched lift on the NASA CRM</title>
+<desc id="desc">Drag counts by mesh. Below, display minus fine contributions by component. The largest pressure change is on the fuselage.</desc>
+<rect width="1140" height="730" fill="white"/>
+<g font-family="Arial, Helvetica, sans-serif">
+<text x="42.00" y="47" font-size="32" font-weight="700" text-anchor="start" fill="#112f3f">Where the drag changes on the CRM</text>
+<text x="42.00" y="80" font-size="19" font-weight="400" text-anchor="start" fill="#415e6f">Wing, body and tail     /     Mach 0.85     /     Target lift 0.500     /     SSTm, a₁ = 0.355</text>
+<text x="42.00" y="126" font-size="22" font-weight="700" text-anchor="start" fill="#112f3f">Drag by mesh</text>
+<rect x="350.000" y="112" width="22.000" height="14" fill="#006d71"/>
+<text x="382.00" y="126" font-size="18" font-weight="400" text-anchor="start" fill="#415e6f">Pressure</text>
+<rect x="525.000" y="112" width="22.000" height="14" fill="#405991"/>
+<text x="557.00" y="126" font-size="18" font-weight="400" text-anchor="start" fill="#415e6f">Friction</text>
+<text x="1096.00" y="126" font-size="18" font-weight="400" text-anchor="end" fill="#415e6f">Total counts</text>
+<text x="42.00" y="171" font-size="19" font-weight="400" text-anchor="start" fill="#112f3f">Coarse</text>
+<rect x="172.000" y="148" width="472.467" height="32" fill="#006d71"/>
+<rect x="644.467" y="148" width="297.850" height="32" fill="#405991"/>
+<text x="408.23" y="171" font-size="19" font-weight="700" text-anchor="middle" fill="white">196.86</text>
+<text x="793.39" y="171" font-size="19" font-weight="700" text-anchor="middle" fill="white">124.10</text>
+<text x="1096.00" y="171" font-size="20" font-weight="700" text-anchor="end" fill="#112f3f">320.97</text>
+<text x="42.00" y="217" font-size="19" font-weight="400" text-anchor="start" fill="#112f3f">Medium</text>
+<rect x="172.000" y="194" width="424.526" height="32" fill="#006d71"/>
+<rect x="596.526" y="194" width="301.695" height="32" fill="#405991"/>
+<text x="384.26" y="217" font-size="19" font-weight="700" text-anchor="middle" fill="white">176.89</text>
+<text x="747.37" y="217" font-size="19" font-weight="700" text-anchor="middle" fill="white">125.71</text>
+<text x="1096.00" y="217" font-size="20" font-weight="700" text-anchor="end" fill="#112f3f">302.59</text>
+<text x="42.00" y="263" font-size="19" font-weight="400" text-anchor="start" fill="#112f3f">Fine</text>
+<rect x="172.000" y="240" width="423.981" height="32" fill="#006d71"/>
+<rect x="595.981" y="240" width="306.126" height="32" fill="#405991"/>
+<text x="383.99" y="263" font-size="19" font-weight="700" text-anchor="middle" fill="white">176.66</text>
+<text x="749.04" y="263" font-size="19" font-weight="700" text-anchor="middle" fill="white">127.55</text>
+<text x="1096.00" y="263" font-size="20" font-weight="700" text-anchor="end" fill="#112f3f">304.21</text>
+<text x="42.00" y="309" font-size="19" font-weight="400" text-anchor="start" fill="#112f3f">Display</text>
+<rect x="172.000" y="286" width="380.824" height="32" fill="#006d71"/>
+<rect x="552.824" y="286" width="306.481" height="32" fill="#405991"/>
+<text x="362.41" y="309" font-size="19" font-weight="700" text-anchor="middle" fill="white">158.68</text>
+<text x="706.06" y="309" font-size="19" font-weight="700" text-anchor="middle" fill="white">127.70</text>
+<text x="1096.00" y="309" font-size="20" font-weight="700" text-anchor="end" fill="#112f3f">286.38</text>
+<rect x="42.000" y="345" width="1054.000" height="1" fill="#d8e2e6"/>
+<text x="42.00" y="389" font-size="23" font-weight="700" text-anchor="start" fill="#112f3f">Display minus fine</text>
+<text x="42.00" y="420" font-size="18" font-weight="400" text-anchor="start" fill="#415e6f">Changes in drag counts. The wing and horizontal tail include their tips.</text>
+<text x="715.00" y="461" font-size="18" font-weight="400" text-anchor="end" fill="#415e6f">Pressure</text>
+<text x="913.00" y="461" font-size="18" font-weight="400" text-anchor="end" fill="#415e6f">Friction</text>
+<text x="1096.00" y="461" font-size="18" font-weight="400" text-anchor="end" fill="#415e6f">Net</text>
+<text x="555.00" y="461" font-size="16" font-weight="400" text-anchor="middle" fill="#415e6f">0</text>
+<rect x="554.000" y="471" width="2.000" height="176" fill="#d8e2e6"/>
+<text x="42.00" y="500" font-size="19" font-weight="400" text-anchor="start" fill="#112f3f">Fuselage</text>
+<rect x="380.723" y="482" width="174.277" height="21" fill="#69879b"/>
+<text x="715.00" y="500" font-size="19" font-weight="400" text-anchor="end" fill="#006d71">−9.43</text>
+<text x="913.00" y="500" font-size="19" font-weight="400" text-anchor="end" fill="#405991">+0.39</text>
+<text x="1096.00" y="500" font-size="19" font-weight="700" text-anchor="end" fill="#112f3f">−9.04</text>
+<text x="42.00" y="546" font-size="19" font-weight="400" text-anchor="start" fill="#112f3f">Wing</text>
+<rect x="462.597" y="528" width="92.403" height="21" fill="#69879b"/>
+<text x="715.00" y="546" font-size="19" font-weight="400" text-anchor="end" fill="#006d71">−4.58</text>
+<text x="913.00" y="546" font-size="19" font-weight="400" text-anchor="end" fill="#405991">−0.21</text>
+<text x="1096.00" y="546" font-size="19" font-weight="700" text-anchor="end" fill="#112f3f">−4.79</text>
+<text x="42.00" y="592" font-size="19" font-weight="400" text-anchor="start" fill="#112f3f">Tail</text>
+<rect x="477.681" y="574" width="77.319" height="21" fill="#69879b"/>
+<text x="715.00" y="592" font-size="19" font-weight="400" text-anchor="end" fill="#006d71">−3.98</text>
+<text x="913.00" y="592" font-size="19" font-weight="400" text-anchor="end" fill="#405991">−0.03</text>
+<text x="1096.00" y="592" font-size="19" font-weight="700" text-anchor="end" fill="#112f3f">−4.01</text>
+<text x="42.00" y="638" font-size="19" font-weight="700" text-anchor="start" fill="#112f3f">Total</text>
+<rect x="211.000" y="620" width="344.000" height="21" fill="#112f3f"/>
+<text x="715.00" y="638" font-size="19" font-weight="700" text-anchor="end" fill="#006d71">−17.98</text>
+<text x="913.00" y="638" font-size="19" font-weight="700" text-anchor="end" fill="#405991">+0.15</text>
+<text x="1096.00" y="638" font-size="19" font-weight="700" text-anchor="end" fill="#112f3f">−17.83</text>
+<rect x="42.000" y="667" width="1054.000" height="1" fill="#d8e2e6"/>
+<text x="42.00" y="704" font-size="17" font-weight="400" text-anchor="start" fill="#415e6f">One count is 0.0001 in drag coefficient. Grid layout and incidence both change. Values are rounded independently.</text>
+</g></svg>
