@@ -11,7 +11,7 @@ The NASA Common Research Model (CRM) is a half-model with a wing, body and zero-
 | Fine | 4,943,448 | 0.49970 | 0.03042 | −0.04484 | 2.276° |
 | Display | 14,254,224 | 0.50006 | 0.02864 | −0.04146 | 2.288° |
 
-The table uses SSTm with the transonic stress cap a₁ = 0.355, Roe flux and van Albada limiting. All 12 stage 4b checks passed, including the corresponding series with standard a₁ = 0.31. The large display mesh uses tighter shock spacing and a different tail distribution. Its drag is about 18 counts below the fine-grid result (one count is 0.0001). The refinement sequence is non-monotone. No matched tunnel comparison for this exact tail configuration was included, so the series establishes numerical behaviour without establishing an absolute drag uncertainty.
+The table uses SSTm with the transonic stress cap a₁ = 0.355, Roe flux and van Albada limiting. All 12 stage 4b checks passed, including the corresponding series with standard a₁ = 0.31. The large display mesh uses tighter shock spacing and a different tail distribution. Its drag is about 18 counts below the fine-grid result (one count is 0.0001). The refinement sequence is non-monotone. A [separate comparison with DPW-IV and NASA Test 197](crm-study.md) places the SSTm display drag 16.28 counts above the workshop CFD extrapolation and 18.28 counts above the revised wind-tunnel mean. The pressure coefficient RMS difference across 213 common taps is 0.08846. The tunnel support, wing twist and transition trips differ from the free-air calculation. Neither comparison establishes an absolute drag uncertainty.
 
 ![Mach slices across the wing](results/display_mach.svg)
 
@@ -32,6 +32,14 @@ The forces below come from the archived calculations. Their final 1,000 history 
 ![Reversed flow near the wing-body junction](results/display_root.svg)
 
 *Near-wall flow reverses at the wing root on the upper trailing-edge side. The red area changes with turbulence closure. The combined reversed area on wing and fuselage was 0.081%, 0.182% and 0.075% of the squared root chord for SST, SA and SA + QCR. Only the two SA runs isolate the QCR change. No measured area was available for comparison.*
+
+## Six more angles on the NACA 0012
+
+![Lift and drag against the tripped Ladson data](results/ladson-polar.svg)
+
+All 18 SSTm runs converged at Mach 0.15 and Reynolds number 6 million. The comparison uses the exact incidences in the [tripped 80-grit measurements](../data/naca0012/forces_ladson_80grit.csv) from the [NASA validation archive](https://tmbwg.github.io/turbmodels/naca0012_val.html). The [separate sweep](results/ladson-polar.csv) uses limits set before the run of 0.055 in absolute lift difference and 15% in relative drag difference. It does not change the original stage 1 scores.
+
+All 18 lift differences were below 0.018. Four drag comparisons missed the limit. At 12.12° the coarse grid exceeded the measured drag by 17.5%, falling to 12.8% on the fine grid. At 14.22° the overpredictions were 26.8%, 22.2% and 20.5% from coarse to fine. The remaining discrepancy at high incidence is much larger than the last grid change. Use caution when predicting drag at those angles. This sweep does not locate stall.
 
 ## Validation ladder and exceptions
 

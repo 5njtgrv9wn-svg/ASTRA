@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 456" role="img">
+<title>NACA 0012 lift and drag, three meshes versus the tripped Ladson data</title>
+<desc>Measured lift and drag are shown as open black circles. Lines join predictions at the same angles.</desc>
+<rect width="1040" height="456" rx="10" fill="#f8fafc"/>
+<g font-family="Helvetica,Arial,sans-serif" font-size="14" fill="#32495c">
+<text x="32.00" y="38.00" text-anchor="start" font-size="23" font-weight="600" fill="#182e40">NACA 0012</text>
+<text x="195.00" y="37.00" text-anchor="start" font-size="15" font-weight="400" fill="#32495c">Mach 0.15   /   Re 6 million   /   SSTm</text>
+<path d="M512.00 32.00L536.00 32.00" fill="none" stroke="#ca6230" stroke-width="2.5"/>
+<circle cx="524.00" cy="32.00" r="2.5" stroke="#ca6230" stroke-width="2" fill="white"/>
+<text x="544.00" y="37.00" text-anchor="start" font-size="14" font-weight="400" fill="#32495c">Coarse</text>
+<path d="M630.00 32.00L654.00 32.00" fill="none" stroke="#4572ab" stroke-width="2.5"/>
+<circle cx="642.00" cy="32.00" r="2.5" stroke="#4572ab" stroke-width="2" fill="white"/>
+<text x="662.00" y="37.00" text-anchor="start" font-size="14" font-weight="400" fill="#32495c">Medium</text>
+<path d="M748.00 32.00L772.00 32.00" fill="none" stroke="#006a61" stroke-width="2.5"/>
+<circle cx="760.00" cy="32.00" r="2.5" stroke="#006a61" stroke-width="2" fill="white"/>
+<text x="780.00" y="37.00" text-anchor="start" font-size="14" font-weight="400" fill="#32495c">Fine</text>
+<circle cx="878.00" cy="32.00" r="4" stroke="#182e40" stroke-width="2" fill="white"/>
+<text x="892.00" y="37.00" text-anchor="start" font-size="14" font-weight="400" fill="#32495c">Ladson · 80 grit</text>
+<text x="76.00" y="85.00" text-anchor="start" font-size="17" font-weight="600" fill="#182e40">Lift coefficient</text>
+<path d="M76.00 363.00L490.00 363.00" fill="none" stroke="#d7e1e9" stroke-width="1"/>
+<text x="63.00" y="368.00" text-anchor="end" font-size="14" font-weight="400" fill="#32495c">-0.5</text>
+<path d="M76.00 300.50L490.00 300.50" fill="none" stroke="#d7e1e9" stroke-width="1"/>
+<text x="63.00" y="305.50" text-anchor="end" font-size="14" font-weight="400" fill="#32495c">0</text>
+<path d="M76.00 238.00L490.00 238.00" fill="none" stroke="#d7e1e9" stroke-width="1"/>
+<text x="63.00" y="243.00" text-anchor="end" font-size="14" font-weight="400" fill="#32495c">0.5</text>
+<path d="M76.00 175.50L490.00 175.50" fill="none" stroke="#d7e1e9" stroke-width="1"/>
+<text x="63.00" y="180.50" text-anchor="end" font-size="14" font-weight="400" fill="#32495c">1</text>
+<path d="M76.00 113.00L490.00 113.00" fill="none" stroke="#d7e1e9" stroke-width="1"/>
+<text x="63.00" y="118.00" text-anchor="end" font-size="14" font-weight="400" fill="#32495c">1.5</text>
+<path d="M96.70 363.00L96.70 369.00" fill="none" stroke="#849bac" stroke-width="1"/>
+<text x="96.70" y="389.00" text-anchor="middle" font-size="14" font-weight="400" fill="#32495c">-4</text>
+<path d="M179.50 363.00L179.50 369.00" fill="none" stroke="#849bac" stroke-width="1"/>
+<text x="179.50" y="389.00" text-anchor="middle" font-size="14" font-weight="400" fill="#32495c">0</text>
+<path d="M262.30 363.00L262.30 369.00" fill="none" stroke="#849bac" stroke-width="1"/>
+<text x="262.30" y="389.00" text-anchor="middle" font-size="14" font-weight="400" fill="#32495c">4</text>
+<path d="M345.10 363.00L345.10 369.00" fill="none" stroke="#849bac" stroke-width="1"/>
+<text x="345.10" y="389.00" text-anchor="middle" font-size="14" font-weight="400" fill="#32495c">8</text>
+<path d="M427.90 363.00L427.90 369.00" fill="none" stroke="#849bac" stroke-width="1"/>
+<text x="427.90" y="389.00" text-anchor="middle" font-size="14" font-weight="400" fill="#32495c">12</text>
+<path d="M469.30 363.00L469.30 369.00" fill="none" stroke="#849bac" stroke-width="1"/>
+<text x="469.30" y="389.00" text-anchor="middle" font-size="14" font-weight="400" fill="#32495c">14</text>
+<text x="283.00" y="427.00" text-anchor="middle" font-size="15" font-weight="400" fill="#32495c">Angle of attack (degrees)</text>
+<polyline points="95.87,356.31 221.94,272.10 305.56,216.86 351.31,187.74 430.38,141.79 473.85,121.47" fill="none" stroke="#ca6230" stroke-width="2.3"/>
+<circle cx="95.87" cy="356.31" r="2.3" stroke="#ca6230" stroke-width="2" fill="white"/>
+<circle cx="221.94" cy="272.10" r="2.3" stroke="#ca6230" stroke-width="2" fill="white"/>
+<circle cx="305.56" cy="216.86" r="2.3" stroke="#ca6230" stroke-width="2" fill="white"/>
+<circle cx="351.31" cy="187.74" r="2.3" stroke="#ca6230" stroke-width="2" fill="white"/>
+<circle cx="430.38" cy="141.79" r="2.3" stroke="#ca6230" stroke-width="2" fill="white"/>
+<circle cx="473.85" cy="121.47" r="2.3" stroke="#ca6230" stroke-width="2" fill="white"/>
+<polyline points="95.87,356.36 221.94,272.08 305.56,216.75 351.31,187.52 430.38,141.12 473.85,120.17" fill="none" stroke="#4572ab" stroke-width="2.3"/>
+<circle cx="95.87" cy="356.36" r="2.3" stroke="#4572ab" stroke-width="2" fill="white"/>
+<circle cx="221.94" cy="272.08" r="2.3" stroke="#4572ab" stroke-width="2" fill="white"/>
+<circle cx="305.56" cy="216.75" r="2.3" stroke="#4572ab" stroke-width="2" fill="white"/>
+<circle cx="351.31" cy="187.52" r="2.3" stroke="#4572ab" stroke-width="2" fill="white"/>
+<circle cx="430.38" cy="141.12" r="2.3" stroke="#4572ab" stroke-width="2" fill="white"/>
+<circle cx="473.85" cy="120.17" r="2.3" stroke="#4572ab" stroke-width="2" fill="white"/>
+<polyline points="95.87,356.37 221.94,272.08 305.56,216.72 351.31,187.44 430.38,140.82 473.85,119.52" fill="none" stroke="#006a61" stroke-width="2.3"/>
+<circle cx="95.87" cy="356.37" r="2.3" stroke="#006a61" stroke-width="2" fill="white"/>
+<circle cx="221.94" cy="272.08" r="2.3" stroke="#006a61" stroke-width="2" fill="white"/>
+<circle cx="305.56" cy="216.72" r="2.3" stroke="#006a61" stroke-width="2" fill="white"/>
+<circle cx="351.31" cy="187.44" r="2.3" stroke="#006a61" stroke-width="2" fill="white"/>
+<circle cx="430.38" cy="140.82" r="2.3" stroke="#006a61" stroke-width="2" fill="white"/>
+<circle cx="473.85" cy="119.52" r="2.3" stroke="#006a61" stroke-width="2" fill="white"/>
+<circle cx="95.87" cy="355.71" r="4.2" stroke="#182e40" stroke-width="2" fill="white"/>
+<circle cx="221.94" cy="273.94" r="4.2" stroke="#182e40" stroke-width="2" fill="white"/>
+<circle cx="305.56" cy="218.68" r="4.2" stroke="#182e40" stroke-width="2" fill="white"/>
+<circle cx="351.31" cy="189.59" r="4.2" stroke="#182e40" stroke-width="2" fill="white"/>
+<circle cx="430.38" cy="142.94" r="4.2" stroke="#182e40" stroke-width="2" fill="white"/>
+<circle cx="473.85" cy="120.94" r="4.2" stroke="#182e40" stroke-width="2" fill="white"/>
+<text x="578.00" y="85.00" text-anchor="start" font-size="17" font-weight="600" fill="#182e40">Drag counts  (10⁴ × drag coefficient)</text>
+<path d="M578.00 363.00L992.00 363.00" fill="none" stroke="#d7e1e9" stroke-width="1"/>
+<text x="565.00" y="368.00" text-anchor="end" font-size="14" font-weight="400" fill="#32495c">60</text>
+<path d="M578.00 300.50L992.00 300.50" fill="none" stroke="#d7e1e9" stroke-width="1"/>
+<text x="565.00" y="305.50" text-anchor="end" font-size="14" font-weight="400" fill="#32495c">100</text>
+<path d="M578.00 238.00L992.00 238.00" fill="none" stroke="#d7e1e9" stroke-width="1"/>
+<text x="565.00" y="243.00" text-anchor="end" font-size="14" font-weight="400" fill="#32495c">140</text>
+<path d="M578.00 175.50L992.00 175.50" fill="none" stroke="#d7e1e9" stroke-width="1"/>
+<text x="565.00" y="180.50" text-anchor="end" font-size="14" font-weight="400" fill="#32495c">180</text>
+<path d="M578.00 113.00L992.00 113.00" fill="none" stroke="#d7e1e9" stroke-width="1"/>
+<text x="565.00" y="118.00" text-anchor="end" font-size="14" font-weight="400" fill="#32495c">220</text>
+<path d="M598.70 363.00L598.70 369.00" fill="none" stroke="#849bac" stroke-width="1"/>
+<text x="598.70" y="389.00" text-anchor="middle" font-size="14" font-weight="400" fill="#32495c">-4</text>
+<path d="M681.50 363.00L681.50 369.00" fill="none" stroke="#849bac" stroke-width="1"/>
+<text x="681.50" y="389.00" text-anchor="middle" font-size="14" font-weight="400" fill="#32495c">0</text>
+<path d="M764.30 363.00L764.30 369.00" fill="none" stroke="#849bac" stroke-width="1"/>
+<text x="764.30" y="389.00" text-anchor="middle" font-size="14" font-weight="400" fill="#32495c">4</text>
+<path d="M847.10 363.00L847.10 369.00" fill="none" stroke="#849bac" stroke-width="1"/>
+<text x="847.10" y="389.00" text-anchor="middle" font-size="14" font-weight="400" fill="#32495c">8</text>
+<path d="M929.90 363.00L929.90 369.00" fill="none" stroke="#849bac" stroke-width="1"/>
+<text x="929.90" y="389.00" text-anchor="middle" font-size="14" font-weight="400" fill="#32495c">12</text>
+<path d="M971.30 363.00L971.30 369.00" fill="none" stroke="#849bac" stroke-width="1"/>
+<text x="971.30" y="389.00" text-anchor="middle" font-size="14" font-weight="400" fill="#32495c">14</text>
+<text x="785.00" y="427.00" text-anchor="middle" font-size="15" font-weight="400" fill="#32495c">Angle of attack (degrees)</text>
+<polyline points="597.87,323.79 723.93,331.01 807.56,310.33 853.31,286.98 932.38,212.16 975.85,134.77" fill="none" stroke="#ca6230" stroke-width="2.3"/>
+<circle cx="597.87" cy="323.79" r="2.3" stroke="#ca6230" stroke-width="2" fill="white"/>
+<circle cx="723.93" cy="331.01" r="2.3" stroke="#ca6230" stroke-width="2" fill="white"/>
+<circle cx="807.56" cy="310.33" r="2.3" stroke="#ca6230" stroke-width="2" fill="white"/>
+<circle cx="853.31" cy="286.98" r="2.3" stroke="#ca6230" stroke-width="2" fill="white"/>
+<circle cx="932.38" cy="212.16" r="2.3" stroke="#ca6230" stroke-width="2" fill="white"/>
+<circle cx="975.85" cy="134.77" r="2.3" stroke="#ca6230" stroke-width="2" fill="white"/>
+<polyline points="597.87,324.49 723.93,331.20 807.56,311.97 853.31,290.15 932.38,219.52 975.85,146.47" fill="none" stroke="#4572ab" stroke-width="2.3"/>
+<circle cx="597.87" cy="324.49" r="2.3" stroke="#4572ab" stroke-width="2" fill="white"/>
+<circle cx="723.93" cy="331.20" r="2.3" stroke="#4572ab" stroke-width="2" fill="white"/>
+<circle cx="807.56" cy="311.97" r="2.3" stroke="#4572ab" stroke-width="2" fill="white"/>
+<circle cx="853.31" cy="290.15" r="2.3" stroke="#4572ab" stroke-width="2" fill="white"/>
+<circle cx="932.38" cy="219.52" r="2.3" stroke="#4572ab" stroke-width="2" fill="white"/>
+<circle cx="975.85" cy="146.47" r="2.3" stroke="#4572ab" stroke-width="2" fill="white"/>
+<polyline points="597.87,324.09 723.93,330.54 807.56,311.99 853.31,290.83 932.38,221.94 975.85,150.86" fill="none" stroke="#006a61" stroke-width="2.3"/>
+<circle cx="597.87" cy="324.09" r="2.3" stroke="#006a61" stroke-width="2" fill="white"/>
+<circle cx="723.93" cy="330.54" r="2.3" stroke="#006a61" stroke-width="2" fill="white"/>
+<circle cx="807.56" cy="311.99" r="2.3" stroke="#006a61" stroke-width="2" fill="white"/>
+<circle cx="853.31" cy="290.83" r="2.3" stroke="#006a61" stroke-width="2" fill="white"/>
+<circle cx="932.38" cy="221.94" r="2.3" stroke="#006a61" stroke-width="2" fill="white"/>
+<circle cx="975.85" cy="150.86" r="2.3" stroke="#006a61" stroke-width="2" fill="white"/>
+<circle cx="597.87" cy="320.66" r="4.2" stroke="#182e40" stroke-width="2" fill="white"/>
+<circle cx="723.93" cy="329.25" r="4.2" stroke="#182e40" stroke-width="2" fill="white"/>
+<circle cx="807.56" cy="318.47" r="4.2" stroke="#182e40" stroke-width="2" fill="white"/>
+<circle cx="853.31" cy="292.69" r="4.2" stroke="#182e40" stroke-width="2" fill="white"/>
+<circle cx="932.38" cy="248.63" r="4.2" stroke="#182e40" stroke-width="2" fill="white"/>
+<circle cx="975.85" cy="202.84" r="4.2" stroke="#182e40" stroke-width="2" fill="white"/>
+</g>
+</svg>
