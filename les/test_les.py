@@ -643,6 +643,112 @@ class FluidTests(unittest.TestCase):
             self.assertLess(middle[key], .7*coarse[key])
             self.assertLess(fine[key], .7*middle[key])
 
+    def test_linear_interpolation_and_spreading(self):
+        # Reference tensor-product hat evaluated at every fluid site. Use SI
+        # velocities, density and area directly, including overlapping support.
+        rng = np.random.default_rng(473)
+        for collision in ("regularized", "recursive"):
+            options = config(boundary="periodic", collision=collision, marker_kernel="linear")
+            with Flow(**options) as flow:
+                p, v, area = markers(flow)
+                p[1] = p[0]+flow.dx*np.array([.15, .1, -.2])
+                u = rng.uniform(-.05, .05, flow.shape+(3,))
+                rho = flow.rho*rng.uniform(.999, 1.001, flow.shape)
+                flow.initialize(u, rho)
+                with Flow(**options) as free:
+                    free.initialize(u, rho)
+                    free.trial()
+                    free.commit()
+                    predictor = free.fields()
+                grid = np.indices(flow.shape).reshape(3, -1).T*flow.dx+flow.origin
+                r = predictor["density"].ravel()
+                old = predictor["velocity"].reshape(-1, 3)
+                distance = abs(p[:, None]-grid)/flow.dx
+                J = np.prod(np.maximum(0., 1.-distance), axis=-1)
+                np.testing.assert_allclose(J@grid, p, atol=1.e-15)
+                scale = area/(J@((J.T@area)/r))
+                expected = old.copy()
+                F = np.zeros_like(p)
+                for _ in range(flow.config.ib_iterations):
+                    change = scale[:, None]*(v-J@expected)
+                    F -= change*flow.dx**3/flow.dt
+                    expected += (J.T@change)/r[:, None]
+                force = flow.trial(p, v, area)
+                np.testing.assert_allclose(force, F, rtol=1.e-12, atol=2.e-14)
+                flow.commit()
+                new = flow.fields()["velocity"].reshape(-1, 3)
+                np.testing.assert_allclose(new, expected, rtol=1.e-12, atol=2.e-15)
+                impulse = flow.dx**3*r[:, None]*(new-old)
+                np.testing.assert_allclose(impulse.sum(axis=0), -force.sum(axis=0)*flow.dt, atol=1.e-15)
+                np.testing.assert_allclose(np.cross(grid, impulse).sum(axis=0),
+                                           -np.cross(p, force).sum(axis=0)*flow.dt, atol=1.e-15)
+                self.assertAlmostEqual(flow.diagnostics()["ib_body_work"], flow.dt*np.sum(force*v))
+                self.assertAlmostEqual(flow.diagnostics()["slip_max"],
+                                       np.linalg.norm(v-J@new, axis=1).max())
+
+    def test_plane_transfer_and_seam_crossing(self):
+        for name in ("roma", "linear"):
+            with Flow((8, 1, 10), .125, .01, 2., .01, boundary="periodic",
+                      marker_kernel=name, ib_iterations=1) as flow:
+                p = np.zeros((8, 3))
+                p[:, 0] = (np.arange(8)+.25)*flow.dx
+                p[:, 1] = -.6*flow.dx
+                v = np.zeros_like(p)
+                v[:, 0] = .08
+                area = np.full(8, flow.dx**2)
+                for offset in (-.5, -.25, 0., .125, .25, .5, .875, 1.):
+                    p[:, 2] = offset*flow.dx
+                    s = offset % 1.
+                    norm = .5 if name == "roma" else s*s+(1.-s)**2
+                    reference = -flow.rho*flow.dx**3*v/(flow.dt*norm)
+                    force = flow.trial(p, v, area)
+                    np.testing.assert_allclose(force, reference, atol=1.e-14)
+                    self.assertLess(flow.diagnostics()["slip_max"], 1.e-14)
+                    if name == "linear":
+                        self.assertEqual(flow.diagnostics()["sites"], 16 if s else 8)
+                    shifted = p+flow.dx*np.array([-16., 1., 30.])
+                    np.testing.assert_allclose(flow.trial(shifted, v, area), force, atol=1.e-14)
+                flow.rollback()
+
+    def test_kernel_guards_and_restart(self):
+        with self.assertRaises(ValueError):
+            Flow(**config(marker_kernel="unknown"))
+        with TemporaryDirectory() as d:
+            path = Path(d)/"f.npz"
+            with Flow(**config()) as baseline:
+                self.assertEqual(baseline.config.marker_kernel, "roma")
+                baseline.save(path)
+            with np.load(path) as data:
+                self.assertNotIn("marker_kernel", json.loads(str(data["metadata"]))["config"])
+            with Flow((10, 1, 8), .125, .005, 1., .01, boundary="channel",
+                      marker_kernel="linear") as flow:
+                with self.assertRaises(ValueError):
+                    flow.set_surface([], [], periodic_y=True)
+                p = flow.dx*np.array([[1., 0., 0.], [8., 0., 7.]])
+                v, area = np.full_like(p, .02), np.ones(2)*flow.dx**2
+                first = flow.trial(p, v, area)
+                for invalid in (p+[0., 0., -.01], p+[.01, 0., 0.], p*[1., np.nan, 1.]):
+                    with self.assertRaises(RuntimeError):
+                        flow.trial(invalid, v, area)
+                    with self.assertRaises(RuntimeError):
+                        flow.commit()
+                    np.testing.assert_array_equal(first, flow.trial(p, v, area))
+                flow.commit()
+                flow.save(path)
+                with Flow.load(path) as replay:
+                    self.assertEqual(replay.config, flow.config)
+                    self.assertEqual(replay.config.marker_kernel, "linear")
+                    np.testing.assert_array_equal(flow.trial(p, v, area), replay.trial(p, v, area))
+
+    def test_linear_sheet_refinement(self):
+        coarse, fine = (sheet(n, marker_kernel="linear") for n in (12, 24))
+        halfway = sheet(24, marker_kernel="linear", offset=.5)
+        other = sheet(24, offset=.5)
+        for key in ("velocity_relative_l2", "force_relative_error"):
+            self.assertLess(fine[key], .15)
+            self.assertLess(fine[key], .7*coarse[key])
+            self.assertAlmostEqual(halfway[key], other[key])
+
     def test_wake_statistics(self):
         t = np.linspace(0., 40., 4001)
         cl = .7*np.sin(.4*np.pi*t+.2)

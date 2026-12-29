@@ -99,7 +99,9 @@ This section describes the diffuse marker method in `trial`. See [cut links and 
 
 The method combines regularized spreading and interpolation following [Uhlmann](https://arxiv.org/abs/1809.08170) with repeated forcing as in [Breugem](https://doi.org/10.1016/j.jcp.2012.02.026). The row scaling and split collision/projection here are specific to this implementation.
 
-For a marker displacement $s\in[-0.5,0.5]$ from the nearest site along one axis, the [Roma, Peskin and Berger kernel](https://doi.org/10.1006/jcph.1999.6293) has centre weight $(1+\sqrt{1-3s^2})/3$ and neighbouring weights $(1-w_0\pm s)/2$. The tensor product gives the interpolation matrix $J$ with 27 entries per marker. Its rows have unit sum and reproduce linear position before periodic wrapping. Impulses spread with $J^\mathsf{T}$. This preserves total impulse and, for unwrapped supports, angular impulse. Work is consistent since $u^\mathsf{T}J^\mathsf{T}I=(Ju)^\mathsf{T}I$.
+For the default `marker_kernel="roma"`, let $s\in[-0.5,0.5]$ be displacement from the nearest site along one axis. The [Roma, Peskin and Berger kernel](https://doi.org/10.1006/jcph.1999.6293) has centre weight $(1+\sqrt{1-3s^2})/3$ and neighbouring weights $(1-w_0\pm s)/2$. The tensor product gives the interpolation matrix $J$ with 27 entries per marker.
+
+With `marker_kernel="linear"`, a coordinate $j+r$ in grid intervals with $j=\lfloor x\rfloor$ and $0\le r<1$ has weights $1-r$ and $r$ on $j$ and $j+1$. This is the piecewise-linear hat $\max(1-|x|,0)$ in each axis. The trilinear stencil has up to eight entries. Skip zero weights, combine a homogeneous span into one site and wrap periodic indices after finding the fraction. For each choice the rows of $J$ sum to one and reproduce linear position before periodic wrapping. Impulses spread with $J^\mathsf{T}$. This preserves total impulse and, for unwrapped supports, angular impulse. Work is consistent since $u^\mathsf{T}J^\mathsf{T}I=(Ju)^\mathsf{T}I$.
 
 Let $a$ be the vector of positive marker areas divided by $h^2$, $R$ the diagonal matrix of predictor density and $b$ the wall velocity. In lattice units, each pass starts from the current fluid velocity $u$ and applies
 
@@ -110,6 +112,14 @@ u\leftarrow u+R^{-1}J^\mathsf{T}\delta I.
 $$
 
 Division is componentwise. $Ma$ is formed through spreading then gathering, with no dense system. The scaling accounts for local overlap. It removes a uniform slip exactly in one pass on a translationally invariant plane. Correlated marker constraints can converge slowly. Overlapping opposite faces, insufficiently sampled surfaces and large imposed velocity gradients require resolution checks. Measure residual wall slip separately from the external FSI residual.
+
+For a uniform predictor and a periodic plane of markers one interval apart, the single-pass force per marker in SI units is
+
+$$
+F=-\frac{\rho h^3}{\Delta t}\frac{v_{\rm wall}-u_{\rm predictor}}{\sum_i w_i^2}.
+$$
+
+The tangential weights sum to one over the plane. Only the normal weights $w_i$ remain in the denominator. Roma gives $1/2$ for every offset. The linear rule gives $(1-r)^2+r^2$, hence the response at half-cell offset is twice that at alignment. At alignment the normal gather is an exact site sample. At half a cell the two rules coincide in that direction. The linear rule is continuous with changes of slope at grid lines, so motion across them can modulate forces even when interpolation slip is negligible. The sum-of-squares criterion and translation sensitivity are discussed by [Bao et al.](https://arxiv.org/abs/1505.07529) See the [planar offset comparisons](VALIDATION.md#marker-alignment).
 
 To see the energy sign, let $D=\operatorname{diag}(a/(Ma))$. For a scalar marker vector $v$ the symmetry and nonnegative entries of $M$ imply
 

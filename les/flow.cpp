@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <limits>
 #include <stdexcept>
+#include <type_traits>
 #include <vector>
 #ifdef __APPLE__
 #include "../solver/core/parallel.h"
@@ -50,6 +51,7 @@ inline int wrap(int i, int n) { return i<0 ? i+n : i>=n ? i-n : i; }
 // Roma's three-point regularized delta. Compute the side weights from the
 // zeroth and first moment conditions (unit sum and centroid at the marker).
 struct Delta {
+  static constexpr int count = 3;
   int index[3];
   double w[3];
   Delta(double x, int n) {
@@ -68,6 +70,24 @@ struct Delta {
   }
 };
 
+// Piecewise-linear hat. Skip zero weights and combine a homogeneous span
+// into one contribution. Wrap the integer base only, keeping the fraction.
+struct LinearDelta {
+  int count, index[2];
+  double w[2];
+  LinearDelta(double x, int n) {
+    if (!(std::abs(x) < 1e12)) throw std::runtime_error("invalid marker coordinate");
+    const double left = std::floor(x);
+    const double r = x-left;
+    const int j = wrap(int(std::int64_t(left)%n),n);
+    index[0] = r==1. ? wrap(j+1,n) : j;
+    index[1] = wrap(j+1,n);
+    count = n>1 && r>0. && r<1. ? 2 : 1;
+    w[1] = count==2 ? r : 0.;
+    w[0] = 1.-w[1];
+  }
+};
+
 // Sparse scratch space. The projection only touches the support of the markers.
 // Keep backups separate from velocities to keep the repeated gathers compact.
 struct Node {
@@ -81,13 +101,13 @@ struct Backup {
   V u;
 };
 struct Marker {
-  int nodes[27];
+  int nodes[27], count;
   double weights[27];
   V target, impulse, change;
   double area, scale;
   V slip(const std::vector<Node>& nodes_data) const {
     V u{};
-    for (int k=0; k<27; ++k) u = u + nodes_data[nodes[k]].u*weights[k];
+    for (int k=0; k<count; ++k) u = u + nodes_data[nodes[k]].u*weights[k];
     return target-u;
   }
 };
@@ -191,22 +211,25 @@ class Flow {
     return k;
   }
 
+  template<class Axis>
   void stencil(Marker& m, V p) {
-    if (!periodic && !(p.x>1.5 && p.x<nx-2.5))
+    constexpr bool linear = std::is_same_v<Axis,LinearDelta>;
+    if (!periodic && !(linear ? p.x>=1. && p.x<=nx-2. : p.x>1.5 && p.x<nx-2.5))
       throw std::runtime_error("marker support reaches an open boundary");
-    if (channel && !(p.z>0.5 && p.z<nz-1.5))
+    if (channel && !(linear ? p.z>=0. && p.z<=nz-1. : p.z>0.5 && p.z<nz-1.5))
       throw std::runtime_error("marker support reaches a channel wall");
-    const Delta x(p.x,nx), y(p.y,ny), z(p.z,nz);
+    const Axis x(p.x,nx), y(p.y,ny), z(p.z,nz);
     int k = 0;
-    for (int a=0; a<3; ++a)
-      for (int b=0; b<3; ++b)
-        for (int c=0; c<3; ++c, ++k) {
+    for (int a=0; a<x.count; ++a)
+      for (int b=0; b<y.count; ++b)
+        for (int c=0; c<z.count; ++c, ++k) {
           const int s = touch(int(site(x.index[a],y.index[b],z.index[c])));
           const double weight = x.w[a]*y.w[b]*z.w[c];
           m.nodes[k] = s;
           m.weights[k] = weight;
           nodes[s].coverage += weight*m.area;
         }
+    m.count = k;
   }
 
   // Multi-direct forcing with area-weighted row normalization.
@@ -218,7 +241,7 @@ class Flow {
     double area = 0., initial = 0.;
     for (auto& m : markers) {
       double sum = 0.;
-      for (int k=0; k<27; ++k) {
+      for (int k=0; k<m.count; ++k) {
         const auto& a = nodes[m.nodes[k]];
         sum += m.weights[k]*a.coverage*a.inverse_rho;
       }
@@ -236,7 +259,7 @@ class Flow {
         m.impulse = m.impulse+m.change;
       }
       for (const auto& m : markers) {
-        for (int k=0; k<27; ++k) {
+        for (int k=0; k<m.count; ++k) {
           auto& a = nodes[m.nodes[k]];
           a.u = a.u + m.change*(a.inverse_rho*m.weights[k]);
         }
@@ -323,7 +346,7 @@ class Flow {
   }
 
   void trial(double inflow, double gust, size_t count, const double* positions, const double* velocities,
-             const double* areas, double* forces, double* info) {
+             const double* areas, double* forces, double* info, bool linear=false) {
     if (surface) throw std::runtime_error("attached surface requires trial_surface");
     reset_support(predicted);
     if (!predicted) {
@@ -340,7 +363,8 @@ class Flow {
       m.area = areas[i];
       if (!(m.area>0. && std::isfinite(m.area) && valid(1.,m.target)))
         throw std::runtime_error("invalid marker area or velocity");
-      stencil(m,read3(positions+3*i));
+      if (linear) stencil<LinearDelta>(m,read3(positions+3*i));
+      else stencil<Delta>(m,read3(positions+3*i));
     }
     project(forces,info);
   }
@@ -454,6 +478,10 @@ const char* astra_les_init(Flow* f, const double* u, const double* r) {
 const char* astra_les_trial(Flow* f, double inflow, double gust, size_t n, const double* x, const double* u,
                             const double* a, double* force, double* info) {
   return attempt([&] { f->trial(inflow,gust,n,x,u,a,force,info); });
+}
+const char* astra_les_trial_linear(Flow* f, double inflow, double gust, size_t n, const double* x,
+                                   const double* u, const double* a, double* force, double* info) {
+  return attempt([&] { f->trial(inflow,gust,n,x,u,a,force,info,true); });
 }
 const char* astra_les_set_surface(Flow* f, int n, const double* x, int nf, const std::int64_t* faces,
                                   int np, const std::int64_t* pairs, double* info) {

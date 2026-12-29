@@ -6,7 +6,7 @@ The tables below use `collision="regularized"`. See [short-wave stability and re
 
 ## What the short tests exercise
 
-`make check-les` passed 36 tests. The lattice is checked against an independent NumPy implementation with a different direction order, full stress tensors and a fixed-point SGS update. The suite compares open and periodic cases with and without the closure and checks channel reflections, inlet profiles and wall clearances. The radiation boundary tests compare to a matrix form of characteristic flux splitting, check acoustic decay and verify recovery after a ramp. Additional checks cover a ramped inlet and gust cutoff, committed probes, recovery after a failed trial, identical repeated trials, restart on a different thread count, quadrature splitting, conservative force and torque transfer, and a periodic multi-step momentum balance with moving markers. See the [tests and numerical tolerances](test_les.py).
+`make check-les` passed 40 tests. The lattice is checked against an independent NumPy implementation with a different direction order, full stress tensors and a fixed-point SGS update. The suite compares open and periodic cases with and without the closure and checks channel reflections, inlet profiles and wall clearances. The radiation boundary tests compare to a matrix form of characteristic flux splitting, check acoustic decay and verify recovery after a ramp. Additional checks cover a ramped inlet and gust cutoff, committed probes, recovery after a failed trial, identical repeated trials, restart on a different thread count, quadrature splitting, conservative force and torque transfer, and a periodic multi-step momentum balance with moving markers. See the [tests and numerical tolerances](test_les.py).
 
 The [ten sharp-wall checks](test_surface.py) add an independent ray and population calculation for a plate thinner than one interval, pressure loads in a translating frame, a deformation test, conservation across changing occupancy, circular Couette flow, a low-viscosity disturbance, geometry limits and a restart during repeated geometry trials.
 
@@ -46,6 +46,24 @@ Both faces contribute. The reference force amplitude is 0.141497 Pa. The last of
 **The original 24-site check missed its 15% target.** At that spacing the Stokes penetration depth spans only four sites. The short suite now retains the 12- and 24-site runs and extends the same criterion to 48 sites. It also requires both errors to decrease by at least 30% at each doubling. The observed force convergence is close to first order. Peak interpolated marker slip stayed below $4\times10^{-15}$ m/s throughout this test, despite the much larger force errors. Refining the fluid grid is essential even if a coupling iteration has converged.
 
 [Full sheet data](results/sheet.csv) · [Analytical cases](analytic.py)
+
+### Marker alignment
+
+Repeat the same periodic sheet at normal displacements $0$, $h/4$ and $h/2$ from a lattice plane. Shift the analytical profile with the sheet and use the same spacing, step, motion, viscosity and one forcing pass. The following are relative **complex force errors** with the standard collision. [All offsets and velocity errors](results/marker_sheet.csv) · [Recursive collision](results/recursive/marker_sheet.csv)
+
+| Sites across gap | Roma, aligned | Linear, aligned | Linear, ¼ cell | Either, ½ cell |
+| ---: | ---: | ---: | ---: | ---: |
+| 12 | 48.48% | 15.63% | 36.67% | 45.03% |
+| 24 | 23.97% | 8.09% | 18.37% | 22.13% |
+| 48 | 11.92% | 4.11% | 9.19% | 10.97% |
+| 96 | 5.94% | 2.07% | 4.60% | 5.46% |
+
+Linear aligned transfer reduced the force error at 24 sites to 8.09%. A quarter-cell shift took it back above the 15% target. The peak final slip over all sampled steps and offsets was below $5\times10^{-15}$ m/s. The same refinement trends hold with recursive collision. The difference between kernels depends on alignment, even though the [discrete force and power balances](METHOD.md#immersed-projection) hold for both. For moving boundaries measure the response across offsets and through actual grid crossings.
+
+```sh
+python les/analytic.py --marker-sweep --out runs/markers
+python les/analytic.py --marker-sweep --collision recursive --out runs/markers-recursive
+```
 
 ## Plane Poiseuille flow
 

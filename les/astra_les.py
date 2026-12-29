@@ -57,6 +57,8 @@ def _library():
     bind("destroy", None, obj)
     bind("init", err, obj, _PTR, _PTR)
     bind("trial", err, obj, real, real, ct.c_size_t, _PTR, _PTR, _PTR, _PTR, _PTR)
+    if hasattr(lib, "astra_les_trial_linear"):
+        bind("trial_linear", err, obj, real, real, ct.c_size_t, _PTR, _PTR, _PTR, _PTR, _PTR)
     if hasattr(lib, "astra_les_surface_history"):
         bind("set_surface", err, obj, integer, _PTR, integer, _INDEX_PTR, integer, _INDEX_PTR, _PTR)
         bind("trial_surface", err, obj, real, real, _PTR, _PTR, _PTR, _PTR)
@@ -176,6 +178,12 @@ class Config:
     gust_frequency: float
     gust_cycles: int
     collision: str = "regularized"
+    marker_kernel = "roma"  # keep the original asdict() and checkpoint metadata
+
+
+@dataclass(frozen=True)
+class _LinearConfig(Config):
+    marker_kernel: str = "linear"
 
 
 class Flow:
@@ -188,6 +196,8 @@ class Flow:
     bulk speed, periodic y and no-slip z walls half a cell beyond the grid.
     'radiation' replaces the open outlet with a relaxed characteristic exit.
     collision='recursive' retains all six mixed third-order moments on D3Q19.
+    For diffuse markers, marker_kernel='linear' selects trilinear transfer
+    in place of the default three-point 'roma' rule.
     Use cs=0 to disable the Smagorinsky model.
     With open ends, ramp_steps initializes rest with a half-cosine inlet ramp.
     A gust adds a sinusoid along z starting at t=0 and shares this ramp.
@@ -196,7 +206,7 @@ class Flow:
     def __init__(self, shape, dx, dt, rho, nu, velocity=(0., 0., 0.),
                  origin=(0., 0., 0.), cs=0.16, boundary="open", ib_iterations=3, threads=1,
                  ramp_steps=0, gust_amplitude=0., gust_frequency=0., gust_cycles=0,
-                 collision="regularized"):
+                 collision="regularized", marker_kernel="roma"):
         shape = _shape(shape)
         dx, dt, rho, nu, cs = map(float, (dx, dt, rho, nu, cs))
         if not all(math.isfinite(v) and v > 0 for v in (dx, dt, rho, nu)):
@@ -209,6 +219,8 @@ class Flow:
             raise ValueError("boundary must be 'periodic', 'open', 'channel' or 'radiation'")
         if collision not in ("regularized", "recursive"):
             raise ValueError("collision must be 'regularized' or 'recursive'")
+        if marker_kernel not in ("roma", "linear"):
+            raise ValueError("marker_kernel must be 'roma' or 'linear'")
         if boundary != "periodic" and velocity[0] < 0:
             raise ValueError("open inlet requires non-negative x velocity")
         ib_iterations = _integer(ib_iterations, "ib_iterations")
@@ -226,7 +238,8 @@ class Flow:
             raise ValueError("gusts require boundary='open' or 'radiation'")
         if boundary == "channel" and (velocity[1] or velocity[2]):
             raise ValueError("channel velocity must be (mean_U, 0, 0)")
-        self._config = Config(shape, dx, dt, rho, nu, velocity, origin, cs,
+        config = _LinearConfig if marker_kernel == "linear" else Config
+        self._config = config(shape, dx, dt, rho, nu, velocity, origin, cs,
                               boundary, ib_iterations, threads, ramp_steps, gust_amplitude,
                               gust_frequency, gust_cycles, collision)
         self._lock = RLock()
@@ -249,6 +262,11 @@ class Flow:
         if math.hypot(velocity[0], velocity[1], abs(velocity[2])+gust_amplitude) > .1*self._speed:
             raise ValueError("reduce dt until peak |velocity including gust| dt/dx <= 0.1")
         self._lib = _library()
+        self._prepare = self._lib.astra_les_trial
+        if marker_kernel == "linear":
+            if not hasattr(self._lib, "astra_les_trial_linear"):
+                raise RuntimeError("Linear markers require rebuilding ASTRA LES and restarting Python")
+            self._prepare = self._lib.astra_les_trial_linear
         mode = int(boundary == "periodic")
         if boundary == "channel":
             # Older ABI-4 libraries interpret every nonzero mode as periodic.
@@ -399,10 +417,9 @@ class Flow:
                     a = _array(areas, (n,), "areas")/self._area
                 forces = np.empty((n, 3), dtype=np.float64)
                 info = np.empty(6, dtype=np.float64)
-                _check(self._lib.astra_les_trial(self._handle, self._inflow(self.step+1),
-                                                 self._gust(self.step+1)/self._speed, n,
-                                                 _ptr(x), _ptr(u), _ptr(a),
-                                                 _ptr(forces), _ptr(info)))
+                _check(self._prepare(self._handle, self._inflow(self.step+1),
+                                     self._gust(self.step+1)/self._speed, n,
+                                     _ptr(x), _ptr(u), _ptr(a), _ptr(forces), _ptr(info)))
                 forces *= self._force
                 if not np.isfinite(info).all() or not np.isfinite(forces).all():
                     raise RuntimeError("non-finite immersed response")
@@ -444,6 +461,8 @@ class Flow:
             self._ensure_open()
             if self.step or self._pending is not None or self._surface is not None:
                 raise RuntimeError("attach the surface once, before stepping")
+            if self.config.marker_kernel != "roma":
+                raise ValueError("marker_kernel='linear' applies only to diffuse markers")
             if not hasattr(self._lib, "astra_les_surface_history"):
                 raise RuntimeError("Sharp walls require rebuilding ASTRA LES and restarting Python")
             if not isinstance(periodic_y, (bool, np.bool_)) or periodic_y != (self.shape[1] == 1):

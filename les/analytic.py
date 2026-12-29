@@ -33,7 +33,7 @@ def shear_wave(n, collision="regularized"):
                                                                / np.linalg.norm(exact)))
 
 
-def sheet(n, periods=3, collision="regularized"):
+def sheet(n, periods=3, collision="regularized", *, marker_kernel="roma", offset=0.):
     """A plane moving tangentially in a periodic fluid slab of height 1 m.
 
     The exact Stokes solution obeys iω U = ν U'' with U(0)=U(1)=A. A single
@@ -46,17 +46,18 @@ def sheet(n, periods=3, collision="regularized"):
     period = n*n
     dt = 1./period
     q = (1.+1.j)*math.sqrt(omega/(2*nu))
-    z = np.arange(n)*dx
+    z = ((np.arange(n)-offset) % n)*dx
     exact = amplitude*np.cosh(q*(z-.5))/np.cosh(.5*q)
     shear = -2*rho*nu*amplitude*q*np.tanh(.5*q)
     points = np.indices((4, 4, 1)).reshape(3, -1).T*dx
+    points[:, 2] = offset*dx
     areas = np.full(len(points), dx**2)
     coordinates, wall = points.copy(), np.zeros_like(points)
     measured = np.zeros(n, dtype=complex)
     reaction = 0.j
     peak_slip = 0.
     with Flow((4, 4, n), dx, dt, rho, nu, boundary="periodic", cs=0., ib_iterations=1,
-              collision=collision) as flow:
+              collision=collision, marker_kernel=marker_kernel) as flow:
         initial = np.zeros(flow.shape+(3,))
         initial[..., 0] = exact.real
         flow.initialize(initial)
@@ -126,9 +127,21 @@ def channel(n, collision="regularized"):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--collision", choices=("regularized", "recursive"), default="regularized")
+    parser.add_argument("--marker-sweep", action="store_true",
+                        help="run only the planar sheet, varying kernel and normal offset")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=False)
+    if args.marker_sweep:
+        rows = [dict(collision=args.collision, marker_kernel=kernel, offset=offset,
+                     **sheet(n, collision=args.collision, marker_kernel=kernel, offset=offset))
+                for kernel in ("roma", "linear") for offset in (0., .25, .5)
+                for n in (12, 24, 48, 96)]
+        with (args.out/"marker_sheet.csv").open("w", newline="") as dest:
+            writer = csv.DictWriter(dest, rows[0].keys(), lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows)
+        return
     for experiment, sizes in [(shear_wave, [16, 24, 32, 48]), (sheet, [12, 24, 48, 96]),
                               (channel, [12, 24, 48])]:
         rows = [experiment(n, collision=args.collision) for n in sizes]
