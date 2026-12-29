@@ -41,6 +41,32 @@ $$
 
 With no ramp the multiplier is one. The gust term becomes zero after the requested number of whole cycles. Cases with no cutoff keep the sinusoid active. Use a positive frequency below the sampling Nyquist limit and verify temporal resolution separately.
 
+### Radiation outlet
+
+The optional radiation mode keeps the velocity inlet and replaces the fixed-pressure exit. The [implementation](radiation.h) adapts the isothermal characteristics of [Izquierdo and Fueyo](https://doi.org/10.1103/PhysRevE.78.046707) and the transverse corrections of [Wissocq et al., equations 22–30](https://arxiv.org/pdf/1701.07734#page=5). The split discretization, length scale and population reconstruction below are specific to ASTRA.
+
+Here all quantities use lattice units. Let $a=1/\sqrt{3}$, $q=a\log r$, $u$ be the x speed, $V=(v,w)$ and $R_\pm=u\pm q$. Inviscid normal wave speeds are $u\pm a$ and $u$ for tangential velocity. The outgoing acoustic wave at the boundary b uses the committed state one interval inside, i. The incoming characteristic only restores the target pressure weakly in the normal step. With $M=U_{\infty,x}/a$, $L=n_x-1$ and $K=0.25(1-M^2)a/L$, use
+
+$$
+\delta R_+=(u_b+a)(R_{+,i}-R_{+,b}),\qquad
+\delta R_-=K a(r_b-1)/r_b,\qquad
+\delta V=\max(u_b,0)(V_i-V_b).
+$$
+
+The coefficient 0.25 sets the inverse pressure relaxation rate to about four acoustic crossing times at low Mach number. It is the same for every run. Positive pressure raises the incoming invariant, reducing density and raising normal velocity. This permits an acoustic wave to leave without forcing zero pressure at each time step. Very low frequencies still reflect. Normal transport of tangential velocity stops at local reversal. This approximation supplies no exterior data for sustained backflow.
+
+Invert the two invariants for $u,q$. On the periodic outlet plane, take two transverse half steps, each with right-hand sides
+
+$$
+T_+=-V\cdot\nabla_t R_+-a\nabla_t\cdot V,\qquad
+T_-=M(-V\cdot\nabla_t R_-+a\nabla_t\cdot V),\qquad
+T_V=-V\cdot\nabla_t V-a\nabla_t q.
+$$
+
+Each transverse direction uses local first-order characteristic upwinding of the acoustic pair and of the two advected velocities. The incoming normal correction retains a Mach fraction of its transverse increment. The two half steps limit the combined tangential Courant number. This treatment includes numerical diffusion. At the new time, reconstruct density as $\exp(q/a)$ and use the adjacent interior regularized non-equilibrium populations with the new boundary equilibrium. The two temporary planes hold no history. Retrying a wall trial keeps the same outlet predictor. Rollback and restart reconstruct it from the committed populations.
+
+Check probe histories, pressure drift and sensitivity to outlet position. A rapid inlet ramp can still compress the domain before it equilibrates. The [outlet comparisons](VALIDATION.md#radiation-outlet) quantify residual reflections.
+
 ### Channel boundaries
 
 The optional plane channel has width periodic in y, height $H=n_z h$, and fixed walls at $z_0-h/2$ and $z_0+(n_z-1/2)h$. At interior x planes, any link that would stream through either z wall is reflected halfway. For a missing incoming population $i$ at site $x$, use the old post-collision $f_{\bar i}^{*}(x)$, where $e_{\bar i}=-e_i$. This reverses every component of the discrete velocity, including tangential components of diagonal links. The inlet and outlet planes use the same non-equilibrium reconstruction as open flow, including corner sites.

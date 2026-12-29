@@ -4,7 +4,7 @@ Measured on an Apple M6, macOS 27.2.1, Apple clang 21.0.0, Python 3.9.6 and NumP
 
 ## What the short tests exercise
 
-`make check-les` passed 18 tests. The lattice is checked against an independent NumPy implementation with a different direction order, full stress tensors and a fixed-point SGS update. The suite compares open and periodic cases with and without the closure and checks channel reflections, inlet profiles and wall clearances. Additional checks cover a ramped inlet and gust cutoff, committed probes, recovery after a failed trial, identical repeated trials, restart on a different thread count, quadrature splitting, conservative force and torque transfer, and a periodic multi-step momentum balance with moving markers. See the [tests and numerical tolerances](test_les.py).
+`make check-les` passed 21 tests. The lattice is checked against an independent NumPy implementation with a different direction order, full stress tensors and a fixed-point SGS update. The suite compares open and periodic cases with and without the closure and checks channel reflections, inlet profiles and wall clearances. The radiation boundary tests compare to a matrix form of characteristic flux splitting, check acoustic decay and verify recovery after a ramp. Additional checks cover a ramped inlet and gust cutoff, committed probes, recovery after a failed trial, identical repeated trials, restart on a different thread count, quadrature splitting, conservative force and torque transfer, and a periodic multi-step momentum balance with moving markers. See the [tests and numerical tolerances](test_les.py).
 
 The Taylor–Green and cylinder studies preceded the addition of channel boundaries. The channel-enabled build reproduced the full 32³ Taylor–Green history and a 278-step, 16-interval cylinder pilot. The repeated histories matched at every recorded sample. Final cylinder velocities and pressures matched exactly at every site.
 
@@ -117,6 +117,34 @@ In the larger domain, the window-mean RMS marker slip is 0.095% of the inflow sp
 
 [Wake summaries and checks](results/cylinder_summary.csv) · [Force histories sampled about every 0.1 convective time](results/cylinder_history.csv). The [report generator](validation_report.py) uses every solver time step to recompute the wake statistics before thinning the published histories.
 
+## Radiation outlet
+
+The [outlet study](outlet_study.py) compares the default fixed pressure with the optional [characteristic exit](METHOD.md#radiation-outlet). All cases use lattice units with unit spacing, time step and reference density. The sound speed is 1/√3. Viscosity is 0.002 except for the gust case, which uses 0.003. SGS is off. These are numerical boundary tests. Their results depend on pulse spectrum, incidence, dissipation, Mach number and probe placement.
+
+For a normal pulse, a Gaussian density increment of peak 0.001 and standard deviation L/30 begins at L/4. The axial velocity perturbation is the sound speed times the natural logarithm of density. This excites the outgoing acoustic wave. A probe at 5L/8 measures pressure through 1.55 acoustic crossings. The reference is an otherwise identical 2L domain whose downstream boundary is too far away for an echo to return in that time. **Peak echo** divides the maximum absolute pressure difference from this longer run by the maximum incident reference pressure. It includes propagation loss on the return path. All nine cases are preserved in the [pulse table](results/outlet/pulse.csv).
+
+| Length in intervals | Inlet Mach | Fixed pressure | Radiation |
+| ---: | ---: | ---: | ---: |
+| 96 | 0.0866 | 64.51% | 1.51% |
+| 192 | 0.0866 | 75.04% | 1.25% |
+| 384 | 0.0866 | 84.25% | 1.09% |
+
+Across Mach 0, 0.0866 and 0.1559, peak echoes range from 59.36% to 86.94% at fixed pressure and from 1.01% to 1.67% with radiation. At fixed pressure the returning wave is inverted. Coarser pulses undergo greater numerical attenuation. The small remaining echo with radiation includes a slowly varying pressure offset.
+
+![Normal pulse, outlet echo, quarter-wave pressure decay and startup from rest](results/outlet.svg)
+
+The lower panels use 96 intervals, Mach 0.0866 and a probe at L/8. The initial quarter-wave density variation has amplitude 0.001, with a maximum at the inlet and a node at the outlet. Over acoustic crossings 8 through 16, the RMS fractional density departure fell from 0.000665 with fixed pressure to 0.0000130 with radiation. A separate half-cosine ramp from rest over 2.5 crossings (shaded) briefly raises density at the probe by 9.0% with radiation, more than the 8.1% peak under fixed pressure. After 40 crossings the maximum absolute density departure with radiation falls to 5.2 × 10⁻⁸. This deliberately fast ramp illustrates why transients must be measured before sampling loads.
+
+[Transient metrics](results/outlet/transient.csv) · [Pulse trace](results/outlet/pulse_trace.csv) · [Quarter-wave trace](results/outlet/mode_trace.csv) · [Ramp trace](results/outlet/ramp_trace.csv)
+
+Additional comparisons use longer reference domains measured at the same physical stations.
+
+* A [localized 3-D pressure packet](results/outlet/packet.csv) reaches the exit obliquely. The initial Gaussian is centered 20 intervals upstream with a three-interval standard deviation in all directions. Over 80 steps on a 40 × 40 probe plane ten intervals upstream, peak pressure error relative to the reference peak is **10.52%** with radiation and **53.49%** with fixed pressure. Relative L2 errors are 5.44% and 40.64%. This result includes transverse periodic images.
+* A [two-cycle inlet gust](results/outlet/gust.csv) travels 80 intervals at mean speed 0.06 with amplitude 0.004 and period 1,000 steps. The relative L2 error of the exit transverse velocity history is **0.55%** with radiation and **10.58%** with fixed pressure. The first peak occurs at steps 1,583 and 1,566 respectively, compared with step 1,583 in the longer domain.
+* A [pressure-balanced vortex](results/outlet/vortex.csv) of core radius six travels toward the exit at speed 0.04. Four core radii upstream, the relative L2 error of the velocity perturbation is **0.33%** with radiation and **5.54%** with fixed pressure. At the exit these errors are 5.22% and 63.29%. The peak pressure error at the radiation outlet is still **33.15%** of the initial core pressure scale. Leave downstream space between the exit and any region where accurate loads are needed.
+
+A regression check compared the earlier build (067449f) and this build on 100 successive moving-wall steps with spatially varying initial data. Forces, diagnostics and saved populations and SGS values matched exactly in open, periodic and channel modes.
+
 ## Reproduction
 
 Use [the build instructions](README.md#run-a-short-check) first. A single command to reproduce the measurements and figures is `make -C les verify THREADS=4 OUT=../runs/verification`. The equivalent individual commands below run from the ASTRA root with NumPy and a C++20 compiler. Only the plotting step needs Matplotlib (3.6+, measured with 3.9.4). The studies run sequentially. A fresh output directory keeps previous measurements intact.
@@ -126,6 +154,7 @@ For planning, the 32³ Taylor–Green sample took 2.1 s with one worker. The lar
 ```sh
 make check-les
 python3 les/analytic.py --out runs/verification/analytic
+python3 les/outlet_study.py --out runs/verification/outlet
 python3 les/taylor_green.py --cells 32 --threads 1 --out runs/verification/tgv32
 for n in 64 128
 do
@@ -139,5 +168,6 @@ python3 les/cylinder.py --cells 24 --upstream 25 --downstream 25 --height 50 \
     --threads 4 --out runs/verification/wide24
 python3 les/validation_report.py --tgv runs/verification/tgv* \
     --cylinder runs/verification/cylinder* runs/verification/wide24 \
+    --outlet runs/verification/outlet \
     --out runs/verification/report
 ```

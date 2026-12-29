@@ -1,6 +1,7 @@
 // Physical-time LES. Python owns SI conversion and state transitions. No callbacks
 // into Python occur while a candidate is being prepared.
 #include "lattice.h"
+#include "radiation.h"
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -16,7 +17,7 @@
 namespace les {
 
 static_assert(sizeof(Index) >= 8 && sizeof(int) == 4, "ASTRA LES requires a 64-bit host ABI");
-enum Boundary : int { Open = 0, Periodic = 1, Channel = 2 };
+enum Boundary : int { Open = 0, Periodic = 1, Channel = 2, Radiation = 3 };
 
 Index grid_size(int x, int y, int z) {
   // Every flattened node ID and sparse support slot is a signed 32-bit int.
@@ -104,6 +105,7 @@ class Flow {
   std::vector<Marker> markers;
   std::vector<Node> nodes;
   std::vector<Backup> original;
+  RadiationOutlet outlet;
 
   Index site(int x, int y, int z) const { return (Index(x)*ny+y)*nz+z; }
 
@@ -159,7 +161,7 @@ class Flow {
       for (size_t j=begin; j<end; ++j) {
         const int x = int(j/ny)+(periodic?0:1), y = int(j%ny);
         errors[j] = stream_row(x,y);
-        if (!periodic && (x==1 || x==nx-2)) {
+        if (!periodic && (x==1 || (x==nx-2 && !outlet.enabled()))) {
           const int bx = x==1 ? 0 : nx-1;
           for (int z=0; z<nz; ++z) end_plane(site(bx,y,z),site(x,y,z),x==1,z);
         }
@@ -167,6 +169,7 @@ class Flow {
     });
     if (std::find(errors.begin(),errors.begin()+rows,1u) != errors.begin()+rows)
       throw std::runtime_error("LES predictor outside low-Mach limits. Inspect dt/dx, grid resolution and loads");
+    if (outlet.enabled()) outlet.update(current.data(),candidate.data(),n);
     predicted = true;
   }
 
@@ -280,7 +283,8 @@ class Flow {
         n(grid_size(x,y,z)), periodic(boundary==Periodic), channel(boundary==Channel),
         freestream(velocity),
         stream(start_at_rest? V{} : velocity), tau(tau0), cs2(cs*cs),
-        current(n*fields), candidate(n*fields), errors(size_t(x)*y), slot(n,-1) {
+        current(n*fields), candidate(n*fields), errors(size_t(x)*y), slot(n,-1),
+        outlet(boundary==Radiation,x,y,z,velocity.x) {
     for (int q=0; q<Q; ++q) {
       double* f = current.data()+n*q;
       if (channel && !start_at_rest) {
@@ -377,10 +381,11 @@ using les::Flow;
 int astra_les_abi() { return 4; }
 // Optional boundary mode. Earlier ABI 4 builds accepted only 0 and 1.
 int astra_les_channel() { return les::Channel; }
+int astra_les_radiation() { return les::Radiation; }
 const char* astra_les_create(Flow** f, int nx, int ny, int nz, int boundary, int threads,
                              int iters, double tau, double cs, const double* u, int ramp) {
   return attempt([&] {
-    if (boundary<les::Open || boundary>les::Channel)
+    if (boundary<les::Open || boundary>les::Radiation)
       throw std::invalid_argument("unknown LES boundary");
     *f = new Flow(nx,ny,nz,boundary,threads,iters,tau,cs,les::read3(u),ramp);
   });

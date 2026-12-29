@@ -58,6 +58,40 @@ def save(fig, path):
     path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines())+"\n")
 
 
+def outlet_study(directory, out):
+    """Trace data for the acoustic comparisons in outlet_study.py."""
+    def read(stem):
+        return np.genfromtxt(directory/(stem+"_trace.csv"), names=True, delimiter=",")
+
+    pulse, mode, ramp = (read(name) for name in ("pulse", "mode", "ramp"))
+    crossing = pulse["step"]/(np.sqrt(3.)*192)
+    pref = pulse["reference"]
+    envelope = abs(pref).max()
+    fig, axes = plt.subplots(2, 2, figsize=(11.2, 6.), layout="constrained")
+    impact, echo, ringing, startup = axes.flat
+    for name, label, color in (("open", "Fixed pressure", ORANGE), ("radiation", "Radiation", TEAL)):
+        style = dict(color=color, label=label, lw=1.8)
+        impact.plot(crossing, pulse[name]/envelope, **style)
+        ringing.plot(mode["crossings"], mode[name]/.001, **style)
+        startup.plot(ramp["crossings"], 100*ramp[name], **style)
+    impact.plot(crossing, pref/envelope, color=INK, lw=1.3, ls="--", label="Longer domain")
+    echo.plot(crossing, 100*(pulse["radiation"]-pref)/envelope, color=TEAL, lw=1.8)
+    startup.axvspan(0., 2.5, color=MUTED, alpha=.1, lw=0.)
+    impact.legend(loc="upper right", fontsize=9)
+    for ax, name, ylabel, xmax in (
+            (impact, "Incident pulse and reflection", "p / incident peak", 1.55),
+            (echo, "Echo with the radiation outlet", "Pressure error (% of peak)", 1.55),
+            (ringing, "Quarter-wave decay", "Density change / amplitude", 16.),
+            (startup, "Acceleration from rest", "Density change (%)", 40.)):
+        ax.set_title(name, loc="left")
+        ax.set_xlim(0., xmax)
+        ax.set_xlabel("Acoustic crossings")
+        ax.set_ylabel(ylabel)
+        ax.grid(axis="y", color="#e3e8ed")
+        ax.set_axisbelow(True)
+    save(fig, out/"outlet.svg")
+
+
 def tgv_study(dirs, out):
     t, eps = np.loadtxt(Path(__file__).with_name("reference_tgv.csv"),
                         skiprows=1, delimiter=",", unpack=True)
@@ -212,15 +246,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tgv", type=Path, nargs="+")
     parser.add_argument("--cylinder", type=Path, nargs="+")
+    parser.add_argument("--outlet", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    if not args.tgv and not args.cylinder:
-        parser.error("supply at least one Taylor–Green or cylinder study")
+    if not args.tgv and not args.cylinder and not args.outlet:
+        parser.error("supply at least one Taylor–Green, cylinder or outlet study")
     args.out.mkdir(parents=True, exist_ok=False)
     if args.tgv:
         tgv_study(args.tgv, args.out)
     if args.cylinder:
         wake_study(args.cylinder, args.out)
+    if args.outlet:
+        outlet_study(args.outlet, args.out)
 
 
 if __name__ == "__main__":

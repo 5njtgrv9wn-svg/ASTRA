@@ -15,15 +15,17 @@ else
 FLAGS += -pthread -shared
 endif
 
-.PHONY: all check sample study verify clean help
+.PHONY: all check sample study outlet verify clean help
 all: build/libastra_les.so
-build/libastra_les.so: flow.cpp lattice.h $(DEPS) Makefile
+build/libastra_les.so: flow.cpp lattice.h radiation.h $(DEPS) Makefile
 	@mkdir -p build
 	$(CXX) $(FLAGS) $(CXXFLAGS) flow.cpp -o $@
 check: all
 	$(PYTHON) -m unittest -v test_les
 sample: all
 	$(PYTHON) taylor_green.py --cells 32 --threads $(THREADS) --out "$(OUT)/tgv32"
+outlet: all
+	$(PYTHON) outlet_study.py --out "$(OUT)/outlet"
 study: all
 	$(PYTHON) analytic.py --out "$(OUT)/analytic"
 	$(PYTHON) taylor_green.py --cells 64 --threads $(THREADS) --out "$(OUT)/tgv64"
@@ -31,6 +33,7 @@ study: all
 verify: check
 	$(PYTHON) -c 'import matplotlib.pyplot'
 	$(PYTHON) analytic.py --out "$(OUT)/analytic"
+	$(PYTHON) outlet_study.py --out "$(OUT)/outlet"
 	$(PYTHON) taylor_green.py --cells 32 --threads 1 --out "$(OUT)/tgv32"
 	$(PYTHON) taylor_green.py --cells 64 --threads $(THREADS) --out "$(OUT)/tgv64"
 	$(PYTHON) taylor_green.py --cells 128 --threads $(THREADS) --out "$(OUT)/tgv128"
@@ -41,11 +44,13 @@ verify: check
 	    --threads $(THREADS) --out "$(OUT)/wide24"
 	$(PYTHON) validation_report.py --tgv "$(OUT)/tgv32" "$(OUT)/tgv64" "$(OUT)/tgv128" \
 	    --cylinder "$(OUT)/cylinder16" "$(OUT)/cylinder24" "$(OUT)/cylinder32" "$(OUT)/wide24" \
+	    --outlet "$(OUT)/outlet" \
 	    --out "$(OUT)/report"
 help:
 	@echo "make -C les                    Build the C++20 engine"
 	@echo "make -C les check              Low-cost math, coupling, restart and continuum tests"
 	@echo "make -C les sample             32^3 Taylor-Green LES to ten convective times"
+	@echo "make -C les outlet             Acoustic, gust and vortex outlet comparisons"
 	@echo "make -C les study              Analytical refinement, 64^3 LES and Re 100 cylinder"
 	@echo "make -C les verify             Full published studies and report, needs Matplotlib"
 	@echo "Set PYTHON=python3 with NumPy installed, THREADS=1 and OUT=../runs/les as needed."

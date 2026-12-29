@@ -66,7 +66,7 @@ Each `Flow` is an independent domain. Group *all* its immersed surfaces in one c
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `boundary` | `"open"` | Velocity at x-min, gauge pressure zero at x-max, periodic y and z. `"periodic"` wraps all three axes. `"channel"` imposes a parabolic inlet and stationary no-slip z walls. |
+| `boundary` | `"open"` | Velocity at x-min, gauge pressure zero at x-max, periodic y and z. `"radiation"` replaces the fixed pressure with a characteristic outlet. `"periodic"` wraps all axes. `"channel"` imposes a parabolic inlet and stationary no-slip z walls. |
 | `cs` | 0.16 | Smagorinsky coefficient. Zero disables the model. |
 | `ib_iterations` | 3 | Direct-forcing passes within each trial. Separate from external coupling iterations. |
 | `threads` | 1 | Maximum worker count for the lattice predictor. |
@@ -75,6 +75,12 @@ Each `Flow` is an independent domain. Group *all* its immersed surfaces in one c
 | `gust_cycles` | 0 | Zero gives continuous forcing. A positive integer stops the gust at that many periods from time zero. |
 
 The optional gust prescribes a spatially uniform **inlet** signal. The solver transports it to the wing. It is useful to separate a forced response and subsequent free response by measuring the local flow as well as the command. A periodic response under sustained forcing alone is insufficient evidence for flutter.
+
+### Radiation outlet
+
+Choose `boundary="radiation"` for the same velocity inlet, ramp, gust controls and transverse periodicity as `"open"` with a less reflective x-max boundary. The [characteristic method](METHOD.md#radiation-outlet) transports pressure and velocity disturbances out of the box and relaxes toward zero mean gauge pressure. Instantaneous exit pressure can differ from zero. Leave adequate downstream space for the wake. A reversal that persists at the outlet needs a longer domain or another boundary model.
+
+One acoustic crossing takes `sqrt(3)*(nx-1)` lattice steps. Check the decay of startup pressure and speed perturbations before measuring physical responses. Low frequencies, oblique disturbances and vortices can still reflect. The prescribed velocity inlet also reflects acoustic waves. [Measured pulse, ramp, gust and vortex comparisons](VALIDATION.md#radiation-outlet) are reproducible using `make -C les outlet PYTHON=python OUT=../runs/comparison`. To include both outlet scratch planes in a memory estimate, call `Flow.grid_bytes(shape, boundary="radiation")`, which adds 64 bytes per outlet site. Rebuild and restart Python after upgrading from an earlier library.
 
 ### Plane channel
 

@@ -45,6 +45,8 @@ def _library():
         raise RuntimeError("ASTRA LES ABI mismatch. Rebuild and restart Python")
     if hasattr(lib, "astra_les_channel"):
         bind("channel", integer)
+    if hasattr(lib, "astra_les_radiation"):
+        bind("radiation", integer)
     bind("create", err, ct.POINTER(obj), integer, integer, integer, integer,
          integer, integer, real, real, _PTR, integer)
     bind("destroy", None, obj)
@@ -129,6 +131,7 @@ class Flow:
     'open' has x-min velocity, x-max pressure and periodic y,z. 'periodic'
     wraps all axes. 'channel' uses a parabolic inlet specified by the continuum
     bulk speed, periodic y and no-slip z walls half a cell beyond the grid.
+    'radiation' replaces the open outlet with a relaxed characteristic exit.
     Use cs=0 to disable the Smagorinsky model.
     With open ends, ramp_steps initializes rest with a half-cosine inlet ramp.
     A gust adds a sinusoid along z starting at t=0 and shares this ramp.
@@ -145,8 +148,8 @@ class Flow:
             raise ValueError("Smagorinsky coefficient must be in [0,1]")
         velocity = _vector(velocity, "velocity")
         origin = _vector(origin, "origin")
-        if boundary not in ("periodic", "open", "channel"):
-            raise ValueError("boundary must be 'periodic', 'open' or 'channel'")
+        if boundary not in ("periodic", "open", "channel", "radiation"):
+            raise ValueError("boundary must be 'periodic', 'open', 'channel' or 'radiation'")
         if boundary != "periodic" and velocity[0] < 0:
             raise ValueError("open inlet requires non-negative x velocity")
         ib_iterations = _integer(ib_iterations, "ib_iterations")
@@ -160,8 +163,8 @@ class Flow:
             raise ValueError("gust requires positive frequency strictly below Nyquist")
         if ramp_steps and boundary == "periodic":
             raise ValueError("a ramp requires an inlet")
-        if (gust_amplitude or gust_frequency or gust_cycles) and boundary != "open":
-            raise ValueError("gusts require boundary='open'")
+        if (gust_amplitude or gust_frequency or gust_cycles) and boundary not in ("open", "radiation"):
+            raise ValueError("gusts require boundary='open' or 'radiation'")
         if boundary == "channel" and (velocity[1] or velocity[2]):
             raise ValueError("channel velocity must be (mean_U, 0, 0)")
         self._config = Config(shape, dx, dt, rho, nu, velocity, origin, cs,
@@ -193,6 +196,10 @@ class Flow:
             if not hasattr(self._lib, "astra_les_channel") or self._lib.astra_les_channel() != 2:
                 raise RuntimeError("Channel support requires rebuilding ASTRA LES and restarting Python")
             mode = 2
+        if boundary == "radiation":
+            if not hasattr(self._lib, "astra_les_radiation") or self._lib.astra_les_radiation() != 3:
+                raise RuntimeError("Radiation support requires rebuilding ASTRA LES and restarting Python")
+            mode = 3
         self._handle = ct.c_void_p()
         _check(self._lib.astra_les_create(ct.byref(self._handle), *shape, mode,
                                           threads, ib_iterations, tau, cs, _ptr(inlet), bool(ramp_steps)))
@@ -201,10 +208,11 @@ class Flow:
         self._pending = None
 
     @staticmethod
-    def grid_bytes(shape):
+    def grid_bytes(shape, boundary="open"):
         """Persistent native grid allocation, excluding marker scratch and snapshots."""
         nx, ny, nz = _shape(shape)
-        return (2*_STATE_FIELDS*8 + 4)*nx*ny*nz + 4*nx*ny
+        scratch = 2*4*8*ny*nz if boundary == "radiation" else 0
+        return (2*_STATE_FIELDS*8 + 4)*nx*ny*nz + 4*nx*ny + scratch
 
     @property
     def config(self):

@@ -11,6 +11,7 @@ import numpy as np
 from analytic import channel, shear_wave, sheet
 from astra_les import Flow
 from cylinder import analyze
+from outlet_study import pulse, transient
 
 
 # Independent NumPy formulation with a generated velocity set, full stress tensors,
@@ -72,9 +73,47 @@ def markers(flow):
     return x, u, a
 
 
+def reference_outlet(rho, u, mach):
+    """Check the independent characteristic face step in lattice units.
+
+    Write transverse upwind fluxes via a centered difference and a matrix
+    viscosity. The 2 x 2 block in c log(rho) and the tangential speed v has
+    flux Jacobian [[v,c],[c,v]] and absolute Jacobian [[c,v],[v,c]].
+    """
+    c = 1./math.sqrt(3.)
+    r = rho[-1]
+    length = len(rho)-1
+    state = np.concatenate(((c*np.log(rho))[..., None], u), axis=-1)
+    s = state[-1].copy()
+    delta = state[-2]-state[-1]
+    out = (s[..., 1]+c)*(delta[..., 0]+delta[..., 1])
+    incoming = .25*(1.-mach*mach)*c*c*(r-1.)/(length*r)
+    s[..., 2:] += np.maximum(s[..., 1:2], 0.)*delta[..., 2:]
+    s[..., 0] += .5*(out-incoming)
+    s[..., 1] += .5*(out+incoming)
+    for _ in range(2):
+        rhs = np.zeros_like(s)
+        for axis in (0, 1):
+            j = axis+2
+            v = s[..., j:j+1]
+            left, right = np.roll(s, 1, axis), np.roll(s, -1, axis)
+            grad = .5*(right-left)
+            lap = .5*(right+left)-s
+            adv = -v*grad+abs(v)*lap
+            adv[..., [0, j]] = (-v*grad[..., [0, j]] - c*grad[..., [j, 0]]
+                                + c*lap[..., [0, j]] + v*lap[..., [j, 0]])
+            rhs += adv
+        plus = rhs[..., 1]+rhs[..., 0]
+        minus = mach*(rhs[..., 1]-rhs[..., 0])
+        rhs[..., 0] = .5*(plus-minus)
+        rhs[..., 1] = .5*(plus+minus)
+        s += .5*rhs
+    return np.exp(s[..., 0]/c), s[..., 1:]
+
+
 class FluidTests(unittest.TestCase):
     def test_free_stream(self):
-        for boundary in ("open", "periodic"):
+        for boundary in ("open", "periodic", "radiation"):
             with self.subTest(boundary=boundary), Flow(**config(boundary=boundary)) as flow:
                 for _ in range(20):
                     self.assertEqual(flow.trial().shape, (0, 3))
@@ -84,6 +123,70 @@ class FluidTests(unittest.TestCase):
                 self.assertLess(abs(fields["density"]-flow.rho).max(), 2.e-12)
                 self.assertLess(abs(fields["pressure"]).max(), 1.e-10)
                 self.assertLess(abs(fields["nu_sgs"]).max(), 1.e-13)
+
+    def test_radiation_spatial_terms(self):
+        rng = np.random.default_rng(478)
+        for ny in (1, 2, 7):
+            with self.subTest(ny=ny), Flow(**config(
+                    shape=(14, ny, 11), boundary="radiation", threads=2)) as flow:
+                speed = flow.dx/flow.dt
+                u = rng.uniform(-.012, .012, flow.shape+(3,))
+                r = rng.uniform(.998, 1.002, flow.shape)
+                flow.initialize(u*speed, r*flow.rho)
+                mach = flow.config.velocity[0]*math.sqrt(3.)/speed
+                for _ in range(6):
+                    expected_r, expected_u = reference_outlet(r, u, mach)
+                    flow.trial()
+                    flow.commit()
+                    f = flow.fields()
+                    u, r = f["velocity"]/speed, f["density"]/flow.rho
+                    np.testing.assert_allclose(u[-1], expected_u, rtol=1.e-12, atol=5.e-15)
+                    np.testing.assert_allclose(r[-1], expected_r, rtol=4.e-15, atol=5.e-15)
+                    np.testing.assert_array_equal(f["nu_sgs"][-1], f["nu_sgs"][-2])
+                self.assertEqual(Flow.grid_bytes(flow.shape, "radiation")-Flow.grid_bytes(flow.shape),
+                                 64*ny*11)
+
+    def test_radiation_transaction_and_gust(self):
+        with TemporaryDirectory() as directory, Flow(**config(
+                boundary="radiation", ramp_steps=6, gust_amplitude=.05,
+                gust_frequency=1./(.003*20), gust_cycles=1)) as flow:
+            x, u, a = markers(flow)
+            for _ in range(7):
+                flow.trial(x, u, a)
+                flow.commit()
+            saved = flow.fields()
+            force = flow.trial(x, u, a)
+            path = Path(directory)/"radiation"
+            flow.save(path)
+            flow.trial(x+.01, u*.5, a)
+            np.testing.assert_array_equal(force, flow.trial(x, u, a))
+            flow.rollback()
+            for key, data in saved.items():
+                np.testing.assert_array_equal(flow.fields()[key], data)
+            with Flow.load(path, threads=2) as replay:
+                self.assertEqual(replay.config.boundary, "radiation")
+                for _ in range(20):
+                    np.testing.assert_array_equal(flow.trial(x, u, a), replay.trial(x, u, a))
+                    flow.commit()
+                    replay.commit()
+                    np.testing.assert_allclose(flow.fields()["velocity"][0, 0, 0],
+                                               flow.inlet_velocity, atol=1.e-13)
+                self.assertEqual(flow.diagnostics()["gust_z"], 0.)
+                for key, data in flow.fields().items():
+                    np.testing.assert_array_equal(replay.fields()[key], data)
+
+    def test_radiation_echo_and_mean_recovery(self):
+        rows, _ = pulse(96, .05)
+        pressure, radiation = rows
+        self.assertGreater(pressure["echo_peak_ratio"], .4)
+        self.assertLess(radiation["echo_peak_ratio"], .05)
+        self.assertLess(radiation["echo_norm_ratio"], .1*pressure["echo_norm_ratio"])
+        for ramp in (False, True):
+            rows, _ = transient(32, .05, ramp)
+            pressure, radiation = rows
+            self.assertLess(radiation["late_rms_at_probe"], .1*pressure["late_rms_at_probe"])
+            self.assertLess(radiation["final_max_density_error"], 1.e-5)
+            self.assertLess(radiation["final_max_speed_error"], 1.e-5)
 
     def test_lattice_against_tensor_formula(self):
         rng = np.random.default_rng(637)
