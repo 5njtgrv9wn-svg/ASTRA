@@ -1,0 +1,196 @@
+{
+  "case": "gust-radiation-32",
+  "seconds": 5.3290365,
+  "sha256": {
+    "Makefile": "dd6968b06c758097ed2a09ddb205ee18084c37fb83fcd3d9c4a4feac431cecee",
+    "astra_les.py": "5b91fe5d32863e6bea2185c903fa6c57abc0288d0816f6cb2f43eb5558e51d10",
+    "refined_les.py": "8ec07dd420bd0c86897ca1b7e88272e69c35f5d45a2bf18f9fde89b2274d4f17",
+    "flow.cpp": "f1c90d6a3f550daaf51a966acf92ffedb93eab19bcff582fde54d439d1f627b1",
+    "lattice.h": "adc8c27153b4ed52b60e19701711b8bb5b3c7e5d2fd2f51bdcb0cb9eadee8df7",
+    "radiation.h": "b0cc6536ecbb732709d7d35d9962ecf93c39de1d18d7fbafb52f06972e703eed",
+    "reflux.h": "fb9e1832469c01180e80d02efe22d92ba2a354f5c7e50a71c29c874f687ab617",
+    "refinement.h": "1b828f4963af8ac9bc38a331e36f7a2e179a42a4539e4312ebc2b38ba45a5822",
+    "trace.h": "506b135f7d24c385d4e835bcba10de21302516263cbc4833595c852c836681fa",
+    "skin.h": "11f01d4a21bcfcbfcfd9827e91431f5a15a2677e75f91ce9315fb04d1872e74c",
+    "surface.h": "2d1f4fd296e31b70927961d7e51ee9800c7dba3ac1555d802b20af00fe0c2afb",
+    "surface_study.py": "dea746952acaeb62553e3626196ec6c8de629ddf2917728d64d6d779feedebbb",
+    "refinement_study.py": "b8d454ba515818e6659f214653ccbab30b00a1c300dd813f71765671c649decc",
+    "refinement_gust.py": "bc337dd0c3d836b5d8f0d9ec6cc2fa8100d809d5b4dc898a477f0b6fc4d53d3d",
+    "build/libastra_les.so": "b29c9370b597aee9adb2acc8635d6f93504e9996b244186598b799a55f84590d"
+  },
+  "results": {
+    "options": {
+      "shape": [
+        193,
+        1,
+        8
+      ],
+      "dx": 0.0025,
+      "dt": 1.9999999999999998e-05,
+      "rho": 1.2,
+      "nu": 1.5e-05,
+      "velocity": [
+        7.5,
+        0.0,
+        0.0
+      ],
+      "cs": 0.16,
+      "boundary": "radiation",
+      "collision": "recursive",
+      "threads": 1,
+      "ramp_steps": 1600,
+      "gust_amplitude": 0.3,
+      "gust_frequency": 37.5
+    },
+    "fine_box": [
+      [
+        24,
+        0,
+        0
+      ],
+      [
+        136,
+        0,
+        7
+      ]
+    ],
+    "probes": [
+      [
+        16,
+        0,
+        4
+      ],
+      [
+        48,
+        0,
+        4
+      ],
+      [
+        80,
+        0,
+        4
+      ],
+      [
+        160,
+        0,
+        4
+      ]
+    ],
+    "steps": 16000,
+    "periods": 12,
+    "tail_start": 8001,
+    "uniform": {
+      "peak_tail_y_m_s": 1.2879853146349883e-13
+    },
+    "refined": {
+      "peak_tail_y_m_s": 7.025629887686387e-14,
+      "final_bounds": {
+        "speed_max": 7.505860044848095,
+        "density_departure_max": 1.4604104858761956e-08,
+        "nu_sgs_max": 5.965111932298059e-06
+      },
+      "final_interface": {
+        "step": 16000,
+        "sites": 8,
+        "pressure_rms": 3.561823113169274e-06,
+        "pressure_max": 4.284832211265411e-06,
+        "velocity_rms": 8.016294160870046e-06,
+        "velocity_max": 9.448012152206187e-06,
+        "flux_mass_kg": 6.745192029922187e-16,
+        "flux_x_Ns": -1.064641533786437e-13,
+        "flux_y_Ns": 1.3010426069826057e-22,
+        "flux_z_Ns": 1.4821567903078667e-11
+      }
+    },
+    "response": [
+      {
+        "chords": 0.5,
+        "amplitude_change": -0.008605929754013308,
+        "phase_change_deg": 0.045961592460508655,
+        "pressure_rms_difference_Pa": 0.00044041356146081546,
+        "uniform": {
+          "amplitude_m_s": 0.29910727807526954,
+          "phase_vs_advection_deg": 0.006481695768575827,
+          "residual_rms_m_s": 1.125298349843071e-06,
+          "high_peak_m_s": 2.995318052588401e-07,
+          "high_frequency_Hz": 187.5000000000727,
+          "pressure_std_Pa": 0.08440625042455639
+        },
+        "refined": {
+          "amplitude_m_s": 0.29653318185123967,
+          "phase_vs_advection_deg": 0.052443288229083986,
+          "residual_rms_m_s": 3.6495822088967707e-06,
+          "high_peak_m_s": 1.646419221743518e-06,
+          "high_frequency_Hz": 24962.500000009677,
+          "pressure_std_Pa": 0.08402610970264753
+        }
+      },
+      {
+        "chords": 1.5,
+        "amplitude_change": -0.01011990550366526,
+        "phase_change_deg": 0.02946199001478656,
+        "pressure_rms_difference_Pa": 0.0004399212332111513,
+        "uniform": {
+          "amplitude_m_s": 0.29905617748634683,
+          "phase_vs_advection_deg": 0.0072496209450929605,
+          "residual_rms_m_s": 8.675915850449242e-06,
+          "high_peak_m_s": 6.117903381000228e-07,
+          "high_frequency_Hz": 150.00000000005815,
+          "pressure_std_Pa": 0.08419906800749312
+        },
+        "refined": {
+          "amplitude_m_s": 0.2960297572298977,
+          "phase_vs_advection_deg": 0.036711610959881395,
+          "residual_rms_m_s": 1.0834230201746915e-05,
+          "high_peak_m_s": 1.7666058799891968e-06,
+          "high_frequency_Hz": 187.5000000000727,
+          "pressure_std_Pa": 0.08381926810775236
+        }
+      },
+      {
+        "chords": 2.5,
+        "amplitude_change": -0.010119758035857851,
+        "phase_change_deg": 0.029450721773523855,
+        "pressure_rms_difference_Pa": 0.0004401455489101001,
+        "uniform": {
+          "amplitude_m_s": 0.29900723244492483,
+          "phase_vs_advection_deg": 0.009575459403918345,
+          "residual_rms_m_s": 2.7753567958274094e-05,
+          "high_peak_m_s": 3.5008694031468627e-06,
+          "high_frequency_Hz": 187.5000000000727,
+          "pressure_std_Pa": 0.08437520142934533
+        },
+        "refined": {
+          "amplitude_m_s": 0.2959813516016107,
+          "phase_vs_advection_deg": 0.0390261811774422,
+          "residual_rms_m_s": 2.8070706852218468e-05,
+          "high_peak_m_s": 4.825016405612877e-06,
+          "high_frequency_Hz": 187.5000000000727,
+          "pressure_std_Pa": 0.08399529262621983
+        }
+      },
+      {
+        "chords": 5.0,
+        "amplitude_change": -0.008648416157181038,
+        "phase_change_deg": 0.010083654334395165,
+        "pressure_rms_difference_Pa": 0.0004462597031587304,
+        "uniform": {
+          "amplitude_m_s": 0.2988978510629766,
+          "phase_vs_advection_deg": 0.03790459251993071,
+          "residual_rms_m_s": 0.00024037437369415593,
+          "high_peak_m_s": 2.3021378018949844e-05,
+          "high_frequency_Hz": 150.00000000005815,
+          "pressure_std_Pa": 0.08647560086594745
+        },
+        "refined": {
+          "amplitude_m_s": 0.2963128580584969,
+          "phase_vs_advection_deg": 0.04798824685432587,
+          "residual_rms_m_s": 0.00023748270969130248,
+          "high_peak_m_s": 2.351331308986e-05,
+          "high_frequency_Hz": 187.5000000000727,
+          "pressure_std_Pa": 0.08609130884075665
+        }
+      }
+    ]
+  }
+}

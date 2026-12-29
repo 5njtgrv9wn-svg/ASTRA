@@ -1,0 +1,71 @@
+{
+  "name": "symmetry-span",
+  "seconds": 38.071698917,
+  "sha256": {
+    "Makefile": "dd6968b06c758097ed2a09ddb205ee18084c37fb83fcd3d9c4a4feac431cecee",
+    "astra_les.py": "5b91fe5d32863e6bea2185c903fa6c57abc0288d0816f6cb2f43eb5558e51d10",
+    "refined_les.py": "8ec07dd420bd0c86897ca1b7e88272e69c35f5d45a2bf18f9fde89b2274d4f17",
+    "flow.cpp": "f1c90d6a3f550daaf51a966acf92ffedb93eab19bcff582fde54d439d1f627b1",
+    "lattice.h": "adc8c27153b4ed52b60e19701711b8bb5b3c7e5d2fd2f51bdcb0cb9eadee8df7",
+    "radiation.h": "b0cc6536ecbb732709d7d35d9962ecf93c39de1d18d7fbafb52f06972e703eed",
+    "reflux.h": "fb9e1832469c01180e80d02efe22d92ba2a354f5c7e50a71c29c874f687ab617",
+    "refinement.h": "1b828f4963af8ac9bc38a331e36f7a2e179a42a4539e4312ebc2b38ba45a5822",
+    "trace.h": "506b135f7d24c385d4e835bcba10de21302516263cbc4833595c852c836681fa",
+    "skin.h": "11f01d4a21bcfcbfcfd9827e91431f5a15a2677e75f91ce9315fb04d1872e74c",
+    "surface.h": "2d1f4fd296e31b70927961d7e51ee9800c7dba3ac1555d802b20af00fe0c2afb",
+    "surface_study.py": "dea746952acaeb62553e3626196ec6c8de629ddf2917728d64d6d779feedebbb",
+    "refinement_study.py": "b8d454ba515818e6659f214653ccbab30b00a1c300dd813f71765671c649decc",
+    "refinement_gust.py": "bc337dd0c3d836b5d8f0d9ec6cc2fa8100d809d5b4dc898a477f0b6fc4d53d3d",
+    "build/libastra_les.so": "b29c9370b597aee9adb2acc8635d6f93504e9996b244186598b799a55f84590d"
+  },
+  "analysis_sha256": "661cc1063d82860cad0e4e4828784bd5f79489bf5350e3c77db2148edf164b58",
+  "options": {
+    "shape": [
+      97,
+      24,
+      24
+    ],
+    "dx": 0.005,
+    "dt": 3.9999999999999996e-05,
+    "rho": 1.2,
+    "nu": 1.5e-05,
+    "velocity": [
+      7.5,
+      0.0,
+      0.0
+    ],
+    "cs": 0.16,
+    "boundary": "radiation",
+    "collision": "recursive",
+    "threads": 1,
+    "ramp_steps": 800,
+    "gust_amplitude": 0.3,
+    "gust_frequency": 37.5
+  },
+  "fine_box": [
+    [
+      12,
+      0,
+      4
+    ],
+    [
+      68,
+      23,
+      18
+    ]
+  ],
+  "steps": 8000,
+  "centre": 11,
+  "station": [
+    24,
+    12,
+    12
+  ],
+  "monitor_peak_spanwise_m_s": 3.512811184740369e-14,
+  "monitor_vertical_m_s": 0.2853526403659314,
+  "change_vs_uniform": -0.037506569107162546,
+  "vertical_range_over_gust": 3.7007434154171886e-16,
+  "spanwise_peak_over_gust": 1.2452557367319779e-14,
+  "peak_symmetry_error_m_s": 9.611221902030864e-14,
+  "peak_symmetry_error_Pa": 0.0
+}

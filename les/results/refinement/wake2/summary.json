@@ -1,0 +1,268 @@
+{
+  "case": "wake2",
+  "seconds": 19.8660975,
+  "sha256": {
+    "Makefile": "dd6968b06c758097ed2a09ddb205ee18084c37fb83fcd3d9c4a4feac431cecee",
+    "astra_les.py": "5b91fe5d32863e6bea2185c903fa6c57abc0288d0816f6cb2f43eb5558e51d10",
+    "refined_les.py": "8ec07dd420bd0c86897ca1b7e88272e69c35f5d45a2bf18f9fde89b2274d4f17",
+    "flow.cpp": "f1c90d6a3f550daaf51a966acf92ffedb93eab19bcff582fde54d439d1f627b1",
+    "lattice.h": "adc8c27153b4ed52b60e19701711b8bb5b3c7e5d2fd2f51bdcb0cb9eadee8df7",
+    "radiation.h": "b0cc6536ecbb732709d7d35d9962ecf93c39de1d18d7fbafb52f06972e703eed",
+    "reflux.h": "fb9e1832469c01180e80d02efe22d92ba2a354f5c7e50a71c29c874f687ab617",
+    "refinement.h": "1b828f4963af8ac9bc38a331e36f7a2e179a42a4539e4312ebc2b38ba45a5822",
+    "trace.h": "506b135f7d24c385d4e835bcba10de21302516263cbc4833595c852c836681fa",
+    "skin.h": "11f01d4a21bcfcbfcfd9827e91431f5a15a2677e75f91ce9315fb04d1872e74c",
+    "surface.h": "2d1f4fd296e31b70927961d7e51ee9800c7dba3ac1555d802b20af00fe0c2afb",
+    "surface_study.py": "dea746952acaeb62553e3626196ec6c8de629ddf2917728d64d6d779feedebbb",
+    "refinement_study.py": "b8d454ba515818e6659f214653ccbab30b00a1c300dd813f71765671c649decc",
+    "refinement_gust.py": "bc337dd0c3d836b5d8f0d9ec6cc2fa8100d809d5b4dc898a477f0b6fc4d53d3d",
+    "build/libastra_les.so": "b29c9370b597aee9adb2acc8635d6f93504e9996b244186598b799a55f84590d"
+  },
+  "results": [
+    {
+      "options": {
+        "shape": [
+          256,
+          1,
+          128
+        ],
+        "dx": 0.5,
+        "dt": 0.5,
+        "rho": 1.0,
+        "nu": 0.00096,
+        "velocity": [
+          0.06,
+          0.0,
+          0.0
+        ],
+        "cs": 0.0,
+        "collision": "recursive",
+        "boundary": "periodic",
+        "threads": 1
+      },
+      "fine_box": [
+        [
+          52,
+          0,
+          0
+        ],
+        [
+          168,
+          0,
+          127
+        ]
+      ],
+      "steps": 640,
+      "mass_fraction": 1.587618925213974e-14,
+      "impulse_fraction": 1.1705914015901492e-14,
+      "peak_overlap_Pa": 0.0001790386444933863,
+      "peak_overlap_m_s": 0.0012736674897217762,
+      "peak_flux_correction_kg": 4.8464645496399186e-05,
+      "relative_l2_velocity": 0.035266063437387536,
+      "width_m": 1.5,
+      "offset_m": 0.0,
+      "uniform_peak_cp": 0.0011408777796969622,
+      "exit_peak_cp": 0.019178795222075787,
+      "inlet_peak_cp": 0.013304088326066617,
+      "centre_peak_cp": 0.001595952226074037,
+      "peak_cp": 0.019178795222075787,
+      "transverse_peak_fraction": 0.005144441174118602
+    },
+    {
+      "options": {
+        "shape": [
+          256,
+          1,
+          128
+        ],
+        "dx": 0.5,
+        "dt": 0.5,
+        "rho": 1.0,
+        "nu": 0.00096,
+        "velocity": [
+          0.06,
+          0.0,
+          0.0
+        ],
+        "cs": 0.0,
+        "collision": "recursive",
+        "boundary": "periodic",
+        "threads": 1
+      },
+      "fine_box": [
+        [
+          52,
+          0,
+          0
+        ],
+        [
+          168,
+          0,
+          127
+        ]
+      ],
+      "steps": 640,
+      "mass_fraction": 1.5987211554602254e-14,
+      "impulse_fraction": 1.0963452401969355e-14,
+      "peak_overlap_Pa": 0.0001544533789084775,
+      "peak_overlap_m_s": 0.0011177690876288666,
+      "peak_flux_correction_kg": 4.84646484911061e-05,
+      "relative_l2_velocity": 0.03526616624635076,
+      "width_m": 1.5,
+      "offset_m": 0.5,
+      "uniform_peak_cp": 0.0011408777796969622,
+      "exit_peak_cp": 0.017971918981279304,
+      "inlet_peak_cp": 0.013293065886932354,
+      "centre_peak_cp": 0.0015959521154423689,
+      "peak_cp": 0.017971918981279304,
+      "transverse_peak_fraction": 0.00514428667953811
+    },
+    {
+      "options": {
+        "shape": [
+          256,
+          1,
+          128
+        ],
+        "dx": 0.5,
+        "dt": 0.5,
+        "rho": 1.0,
+        "nu": 0.00096,
+        "velocity": [
+          0.06,
+          0.0,
+          0.0
+        ],
+        "cs": 0.0,
+        "collision": "recursive",
+        "boundary": "periodic",
+        "threads": 1
+      },
+      "fine_box": [
+        [
+          52,
+          0,
+          0
+        ],
+        [
+          168,
+          0,
+          127
+        ]
+      ],
+      "steps": 640,
+      "mass_fraction": 1.587618925213974e-14,
+      "impulse_fraction": 1.1705914015901492e-14,
+      "peak_overlap_Pa": 0.0001790386444933863,
+      "peak_overlap_m_s": 0.0012736674897217762,
+      "peak_flux_correction_kg": 4.8464645496399186e-05,
+      "relative_l2_velocity": 0.035266063437387536,
+      "width_m": 1.5,
+      "offset_m": 1.0,
+      "uniform_peak_cp": 0.0011408777796969622,
+      "exit_peak_cp": 0.019178795222075787,
+      "inlet_peak_cp": 0.013304088326066617,
+      "centre_peak_cp": 0.001595952226074037,
+      "peak_cp": 0.019178795222075787,
+      "transverse_peak_fraction": 0.005144441174118602
+    },
+    {
+      "options": {
+        "shape": [
+          256,
+          1,
+          128
+        ],
+        "dx": 0.5,
+        "dt": 0.5,
+        "rho": 1.0,
+        "nu": 0.00096,
+        "velocity": [
+          0.06,
+          0.0,
+          0.0
+        ],
+        "cs": 0.0,
+        "collision": "recursive",
+        "boundary": "periodic",
+        "threads": 1
+      },
+      "fine_box": [
+        [
+          52,
+          0,
+          0
+        ],
+        [
+          168,
+          0,
+          127
+        ]
+      ],
+      "steps": 640,
+      "mass_fraction": 1.609823385706477e-14,
+      "impulse_fraction": 5.5996873826442055e-15,
+      "peak_overlap_Pa": 5.012781567518646e-05,
+      "peak_overlap_m_s": 0.0003590883652837963,
+      "peak_flux_correction_kg": 3.545002621781375e-05,
+      "relative_l2_velocity": 0.009559449871831854,
+      "width_m": 3.0,
+      "offset_m": 0.5,
+      "uniform_peak_cp": 0.0003811656782796528,
+      "exit_peak_cp": 0.006381055909303684,
+      "inlet_peak_cp": 0.005070382647158838,
+      "centre_peak_cp": 0.0019424633226185874,
+      "peak_cp": 0.006381055909303684,
+      "transverse_peak_fraction": 0.0014584450210548435
+    },
+    {
+      "options": {
+        "shape": [
+          256,
+          1,
+          128
+        ],
+        "dx": 0.5,
+        "dt": 0.5,
+        "rho": 1.0,
+        "nu": 0.00096,
+        "velocity": [
+          0.06,
+          0.0,
+          0.0
+        ],
+        "cs": 0.0,
+        "collision": "recursive",
+        "boundary": "periodic",
+        "threads": 1
+      },
+      "fine_box": [
+        [
+          52,
+          0,
+          0
+        ],
+        [
+          168,
+          0,
+          127
+        ]
+      ],
+      "steps": 640,
+      "mass_fraction": 1.620925615952729e-14,
+      "impulse_fraction": 7.237266342158545e-15,
+      "peak_overlap_Pa": 1.3543061866886733e-05,
+      "peak_overlap_m_s": 0.00018968798154600858,
+      "peak_flux_correction_kg": 2.479289332627324e-05,
+      "relative_l2_velocity": 0.0024221467549185097,
+      "width_m": 6.0,
+      "offset_m": 0.5,
+      "uniform_peak_cp": 8.701314619447626e-05,
+      "exit_peak_cp": 0.0016372294190545476,
+      "inlet_peak_cp": 0.0024347872021015762,
+      "centre_peak_cp": 0.002006872529228779,
+      "peak_cp": 0.002559354682876405,
+      "transverse_peak_fraction": 0.0004197394376645695
+    }
+  ]
+}

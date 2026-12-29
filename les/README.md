@@ -1,6 +1,8 @@
 # Physical-time LES with moving immersed walls
 
-This CPU path solves low-Mach, single-phase, isothermal flow in three dimensions. It advances in physical time and exposes a reversible candidate step so an external structural solver can converge wall motion and load together. It uses a separate uniform Cartesian lattice, the ASTRA vector types and the ASTRA CPU dispatcher on Apple Silicon. The existing steady finite-volume and Metal builds are unchanged.
+This CPU path solves low-Mach, single-phase, isothermal flow in three dimensions. It advances in physical time and exposes a reversible candidate step so an external structural solver can converge wall motion and load together. It uses Cartesian lattices, the ASTRA vector types and the ASTRA CPU dispatcher on Apple Silicon. The existing steady finite-volume and Metal builds are unchanged.
+
+`Flow` uses one uniform grid. The experimental [fixed 2:1 refinement box](REFINEMENT.md) keeps one fine grid around the entire body and advances a coarser exterior every two steps. It supports sharp or diffuse walls. Check the wave, wake and gust errors before choosing its location. Run `make -C les check-refinement PYTHON=python` for the short tests or `make -C les refinement PYTHON=python THREADS=1 OUT=../runs/box` for matched comparisons with uniform fine.
 
 The [verification record](VALIDATION.md) documents analytical errors, measured refinement and limitations, including the original coarse-grid miss for the moving sheet. It compares the [Taylor–Green energy history](results/tgv_comparison.csv) and [cylinder wake](results/cylinder_summary.csv) with independent simulations.
 

@@ -1,0 +1,165 @@
+{
+  "case": "shear1",
+  "seconds": 0.3271575,
+  "sha256": {
+    "Makefile": "dd6968b06c758097ed2a09ddb205ee18084c37fb83fcd3d9c4a4feac431cecee",
+    "astra_les.py": "5b91fe5d32863e6bea2185c903fa6c57abc0288d0816f6cb2f43eb5558e51d10",
+    "refined_les.py": "8ec07dd420bd0c86897ca1b7e88272e69c35f5d45a2bf18f9fde89b2274d4f17",
+    "flow.cpp": "f1c90d6a3f550daaf51a966acf92ffedb93eab19bcff582fde54d439d1f627b1",
+    "lattice.h": "adc8c27153b4ed52b60e19701711b8bb5b3c7e5d2fd2f51bdcb0cb9eadee8df7",
+    "radiation.h": "b0cc6536ecbb732709d7d35d9962ecf93c39de1d18d7fbafb52f06972e703eed",
+    "reflux.h": "fb9e1832469c01180e80d02efe22d92ba2a354f5c7e50a71c29c874f687ab617",
+    "refinement.h": "1b828f4963af8ac9bc38a331e36f7a2e179a42a4539e4312ebc2b38ba45a5822",
+    "trace.h": "506b135f7d24c385d4e835bcba10de21302516263cbc4833595c852c836681fa",
+    "skin.h": "11f01d4a21bcfcbfcfd9827e91431f5a15a2677e75f91ce9315fb04d1872e74c",
+    "surface.h": "2d1f4fd296e31b70927961d7e51ee9800c7dba3ac1555d802b20af00fe0c2afb",
+    "surface_study.py": "dea746952acaeb62553e3626196ec6c8de629ddf2917728d64d6d779feedebbb",
+    "refinement_study.py": "b8d454ba515818e6659f214653ccbab30b00a1c300dd813f71765671c649decc",
+    "refinement_gust.py": "bc337dd0c3d836b5d8f0d9ec6cc2fa8100d809d5b4dc898a477f0b6fc4d53d3d",
+    "build/libastra_les.so": "b29c9370b597aee9adb2acc8635d6f93504e9996b244186598b799a55f84590d"
+  },
+  "results": {
+    "options": {
+      "shape": [
+        128,
+        1,
+        8
+      ],
+      "dx": 1.0,
+      "dt": 1.0,
+      "rho": 1.0,
+      "nu": 0.02,
+      "velocity": [
+        0.0625,
+        0.0,
+        0.0
+      ],
+      "cs": 0.0,
+      "collision": "recursive",
+      "boundary": "periodic",
+      "threads": 1
+    },
+    "fine_box": [
+      [
+        24,
+        0,
+        0
+      ],
+      [
+        96,
+        0,
+        7
+      ]
+    ],
+    "steps": 1024,
+    "mass_fraction": 2.7755575615628917e-14,
+    "impulse_fraction": 1.8527448680061956e-15,
+    "peak_overlap_Pa": 1.0992059114774595e-09,
+    "peak_overlap_m_s": 8.313309838711687e-06,
+    "peak_flux_correction_kg": 7.474961688513915e-08,
+    "relative_l2_velocity": 0.000850754846602658,
+    "peak_pressure_difference_Pa": 1.791018148603977e-09,
+    "uniform": {
+      "analytic_relative_l2": 0.0002054244078143971,
+      "amplitude_error": -0.00020541801762563594,
+      "phase_error_deg": 9.284568063858252e-05
+    },
+    "refined": {
+      "analytic_relative_l2": 0.0010020005242906624,
+      "amplitude_error": -0.0007848297972773421,
+      "phase_error_deg": 0.004953608719911275
+    },
+    "sgs_64": {
+      "options": {
+        "shape": [
+          128,
+          1,
+          8
+        ],
+        "dx": 1.0,
+        "dt": 1.0,
+        "rho": 1.0,
+        "nu": 0.002,
+        "velocity": [
+          0.0625,
+          0.0,
+          0.0
+        ],
+        "cs": 0.16,
+        "collision": "recursive",
+        "boundary": "periodic",
+        "threads": 1
+      },
+      "fine_box": [
+        [
+          24,
+          0,
+          0
+        ],
+        [
+          96,
+          0,
+          7
+        ]
+      ],
+      "steps": 64,
+      "mass_fraction": 1.776356839400251e-15,
+      "impulse_fraction": 3.053248981772325e-16,
+      "peak_overlap_Pa": 1.3640203041139405e-09,
+      "peak_overlap_m_s": 9.518253844304545e-06,
+      "peak_flux_correction_kg": 1.1149617534789158e-07,
+      "relative_l2_velocity": 0.0007005755742826212,
+      "peak_pressure_difference_Pa": 3.0219710067669325e-09,
+      "fine_model_relative_l2": 0.20256491975163077,
+      "fine_molecular_retention": 0.21522447314434212,
+      "coarse_model_relative_l2": 0.6222547474821077,
+      "coarse_molecular_retention": 0.6811282884653673
+    },
+    "sgs_1024": {
+      "options": {
+        "shape": [
+          128,
+          1,
+          8
+        ],
+        "dx": 1.0,
+        "dt": 1.0,
+        "rho": 1.0,
+        "nu": 0.002,
+        "velocity": [
+          0.0625,
+          0.0,
+          0.0
+        ],
+        "cs": 0.16,
+        "collision": "recursive",
+        "boundary": "periodic",
+        "threads": 1
+      },
+      "fine_box": [
+        [
+          24,
+          0,
+          0
+        ],
+        [
+          96,
+          0,
+          7
+        ]
+      ],
+      "steps": 1024,
+      "mass_fraction": 2.7755575615628917e-14,
+      "impulse_fraction": 1.6727841303701181e-15,
+      "peak_overlap_Pa": 1.3640203041139405e-09,
+      "peak_overlap_m_s": 9.518253844304545e-06,
+      "peak_flux_correction_kg": 2.35654217417558e-07,
+      "relative_l2_velocity": 0.0009146781724865495,
+      "peak_pressure_difference_Pa": 2.0575301462599782e-09,
+      "fine_model_relative_l2": 0.0005994348242735394,
+      "fine_molecular_retention": 2.1196612178271243e-11,
+      "coarse_model_relative_l2": 0.0024901266615411934,
+      "coarse_molecular_retention": 0.0021461628987009917
+    }
+  }
+}

@@ -98,7 +98,7 @@ inline Third third_change(const double* f, Index n, Macro before, Macro after) {
 // non-equilibrium moment. The trace relaxes at rate 1 to damp dilatational waves.
 // Both equilibria and retained stresses are evaluated together, in opposite pairs.
 struct Incoming { const double* p[Q]; };
-template<bool recursive>
+template<bool recursive, bool coarse=false>
 inline unsigned collide(const Incoming& a, double* out, Index n, int i, int zm, int zp,
                         double tau0, double cs2) {
   const auto& p = a.p;
@@ -127,14 +127,26 @@ inline unsigned collide(const Incoming& a, double* out, Index n, int i, int zm, 
       0.5*(tau0 + std::sqrt(tau0*tau0 + 18*cs2*inv*std::sqrt(2*s2)));
   out[Q*n+i] = (tau-tau0)/3;
   const double keep = 1. - 1./tau;
-  const double base = r - 1.5*(mx*u + my*v + mz*w);
-  const double sx = 4.5*(mx*u+keep*ax), sy = 4.5*(my*v+keep*ay), sz = 4.5*(mz*w+keep*az);
+  double base = r - 1.5*(mx*u + my*v + mz*w);
+  double sx = 4.5*(mx*u+keep*ax), sy = 4.5*(my*v+keep*ay), sz = 4.5*(mz*w+keep*az);
+  // Only the 2h exterior instantiation changes trace relaxation. Under
+  // acoustic scaling tau_b - 1/2 must halve to match physical bulk damping.
+  double bulk = 0.;
+  if constexpr (coarse) {
+    bulk = (r/3.-isotropic)/3.;  // tau_b=3/4, keep_b=-1/3
+    base -= 4.5*bulk;
+    sx += 4.5*bulk;
+    sy += 4.5*bulk;
+    sz += 4.5*bulk;
+  }
   const double txy = 9*(mx*v+keep*bxy), txz = 9*(mx*w+keep*bxz), tyz = 9*(my*w+keep*byz);
   double px = 3*mx, py = 3*my, pz = 3*mz;
   double pxy = px+py, pyx = px-py, pxz = px+pz, pzx = px-pz, pyz = py+pz, pzy = py-pz;
   if constexpr (recursive) {
     // Fuse the pair corrections before multiplication by 1/18 or 1/36.
-    const Third t(r,{u,v,w},{keep*ax,keep*ay,keep*az,keep*bxy,keep*bxz,keep*byz});
+    Stress p{keep*ax,keep*ay,keep*az,keep*bxy,keep*bxz,keep*byz};
+    if constexpr (coarse) { p.xx+=bulk; p.yy+=bulk; p.zz+=bulk; }
+    const Third t(r,{u,v,w},p);
     px -= 9*(t.xyy+t.xzz);
     py -= 9*(t.yxx+t.yzz);
     pz -= 9*(t.zxx+t.zyy);

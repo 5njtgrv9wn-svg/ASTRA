@@ -113,6 +113,7 @@ struct Marker {
 };
 
 class Flow {
+  friend class Refinement;  // optional controller, uniform layout and stepping unchanged
   const int nx, ny, nz, workers, iterations;
   const Index n;
   const bool periodic, channel, recursive;
@@ -150,7 +151,7 @@ class Flow {
     f[Q*n+dest] = f[Q*n+source];
   }
 
-  template<bool rr>
+  template<bool rr, bool coarse=false>
   unsigned stream_row(int x, int y) {
     Incoming a;
     for (int k=0; k<Q; ++k) {
@@ -160,7 +161,7 @@ class Flow {
     double* out = candidate.data()+site(x,y,0);
     unsigned bad = 0;
     for (int z=1; z<nz-1; ++z)
-      bad |= collide<rr>(a,out,n,z,z-1,z+1,tau,cs2);
+      bad |= collide<rr,coarse>(a,out,n,z,z-1,z+1,tau,cs2);
     if (channel) {
       // Half-way bounce back on every link leaving the domain. A diagonal
       // reflects back to its own site, including its original x and y.
@@ -174,8 +175,8 @@ class Flow {
       bad |= collide<rr>(bottom,out,n,0,0,1,tau,cs2);
       bad |= collide<rr>(top,out,n,nz-1,nz-2,nz-1,tau,cs2);
     } else {
-      bad |= collide<rr>(a,out,n,0,nz-1,1,tau,cs2);
-      bad |= collide<rr>(a,out,n,nz-1,nz-2,0,tau,cs2);
+      bad |= collide<rr,coarse>(a,out,n,0,nz-1,1,tau,cs2);
+      bad |= collide<rr,coarse>(a,out,n,nz-1,nz-2,0,tau,cs2);
     }
     return bad;
   }
@@ -439,6 +440,8 @@ class Flow {
 };
 }  // namespace les
 
+#include "refinement.h"
+
 // Private C ABI for astra_les.py. Only the allocating/preparing calls can fail.
 // The error string is per calling thread. C++ exceptions never cross the ABI.
 template<class F> const char* attempt(F execute) noexcept {
@@ -505,5 +508,40 @@ int astra_les_probes(Flow* f, size_t count, const std::int64_t* indices,
 void astra_les_checkpoint(Flow* f, double* out) { f->checkpoint(out); }
 const char* astra_les_restore(Flow* f, const double* in) {
   return attempt([&] { f->restore(in); });
+}
+
+// Optional two-level module. All pointers are owned by a single RefinedFlow.
+using les::Refinement;
+int astra_les_refine_abi() { return 4; }
+const char* astra_les_refine(Refinement** box, Flow* fine, Flow* coarse,
+                             int nx, int ny, int nz, int x, int y, int z) {
+  return attempt([&] { *box = new Refinement(*fine,*coarse,{nx,ny,nz},{x,y,z}); });
+}
+void astra_les_refine_free(Refinement* box) { delete box; }
+void astra_les_refine_reset(Refinement* box) { box->reset(); }
+size_t astra_les_refine_history_size(Refinement* box) { return box->history_size(); }
+const char* astra_les_refine_history(Refinement* box, double* a, size_t size, int restore) {
+  return attempt([&] { box->history(a,size,restore); });
+}
+const char* astra_les_refine_init(Refinement* box, const double* u, const double* r,
+                                  double speed, double density) {
+  return attempt([&] { box->initialize(u,r,speed,density); });
+}
+void astra_les_refine_commit(Refinement* box, int second) { box->commit(second); }
+const char* astra_les_refine_predict(Refinement* box, double ramp, double gust) {
+  return attempt([&] { box->coarse_prediction(ramp,gust); });
+}
+const char* astra_les_refine_step(Refinement* box, int second, double* stats, size_t length) {
+  return attempt([&] { box->fine_prediction(second,stats,length); });
+}
+int astra_les_refine_read(Refinement* box, int odd, size_t count, const std::int64_t* sites,
+                          double* u, double* r, double* sgs) {
+  return box->read(odd,count,sites,u,r,sgs);
+}
+const char* astra_les_refine_integrals(Refinement* box, int odd, double* sums) {
+  return attempt([&] { box->integrals(odd,sums); });
+}
+const char* astra_les_refine_extrema(Refinement* box, int odd, double* maxima) {
+  return attempt([&] { box->extrema(odd,maxima); });
 }
 }

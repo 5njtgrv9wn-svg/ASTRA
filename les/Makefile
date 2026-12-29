@@ -16,13 +16,33 @@ else
 FLAGS += -pthread -shared
 endif
 
-.PHONY: all check sample study outlet stability surface verify clean help
+.PHONY: all check check-refinement refinement sample study outlet stability surface verify clean help
 all: build/libastra_les.so
-build/libastra_les.so: flow.cpp lattice.h radiation.h skin.h surface.h $(DEPS) Makefile
+build/libastra_les.so: flow.cpp lattice.h radiation.h skin.h surface.h refinement.h reflux.h trace.h $(DEPS) Makefile
 	@mkdir -p build
 	$(CXX) $(FLAGS) $(CXXFLAGS) flow.cpp -o $@
 check: all
 	$(PYTHON) -m unittest -v test_les test_surface
+check-refinement: all
+	$(PYTHON) -m unittest -v test_refinement
+refinement: check-refinement
+	$(PYTHON) -c 'import matplotlib.pyplot'
+	@for item in pulse shear vortex corner wake; do \
+	  for n in 1 2; do \
+	    $(PYTHON) refinement_study.py $$item --scale $$n --threads $(THREADS) --out "$(OUT)/refinement" || exit 1; \
+	  done; \
+	done
+	$(PYTHON) refinement_study.py noise --threads $(THREADS) --out "$(OUT)/refinement"
+	@for grid in uniform refined; do \
+	  $(PYTHON) refinement_study.py heave --grid $$grid --threads $(THREADS) --out "$(OUT)/refinement" || exit 1; \
+	done
+	@for n in 16 32 64; do \
+	  $(PYTHON) refinement_gust.py --cells $$n --threads $(THREADS) --out "$(OUT)/refinement" || exit 1; \
+	done
+	$(PYTHON) refinement_gust.py --boundary open --threads $(THREADS) --out "$(OUT)/refinement"
+	$(PYTHON) refinement_gust.py --corners --threads $(THREADS) --out "$(OUT)/refinement"
+	$(PYTHON) refinement_study.py report --out "$(OUT)/refinement"
+	$(PYTHON) refinement_symbol.py --out "$(OUT)/refinement"
 sample: all
 	$(PYTHON) taylor_green.py --collision $(COLLISION) --cells 32 --threads $(THREADS) --out "$(OUT)/tgv32"
 outlet: all
@@ -63,6 +83,8 @@ verify: check
 help:
 	@echo "make -C les                    Build the C++20 engine"
 	@echo "make -C les check              Low-cost math, coupling, restart and continuum tests"
+	@echo "make -C les check-refinement   Test the optional two-rate box and coupling transactions"
+	@echo "make -C les refinement         Compare refinement to uniform fine, needs Matplotlib"
 	@echo "make -C les sample             32^3 Taylor-Green LES to ten convective times"
 	@echo "make -C les outlet             Acoustic, gust and vortex outlet comparisons"
 	@echo "make -C les stability          Compare collision models in periodic and gust cases"
