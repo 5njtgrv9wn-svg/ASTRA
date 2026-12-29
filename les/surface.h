@@ -63,8 +63,15 @@ class Surface {
     const auto [i,j,k] = mesh.faces[foot.face];
     const auto& x = trial->x;
     const V delta = grid.point(id)-foot.interpolate(mesh.faces,x.data());
-    const double distance = std::sqrt(norm2(delta));
-    const V normal = distance>1.e-10 ? delta : cross(x[j]-x[i],x[k]-x[i]);
+    const V outward = cross(x[j]-x[i],x[k]-x[i]);
+    // Rasterization breaks edge ties by a deterministic translation, while
+    // closest() uses the unshifted skin. Within that translation only, a
+    // newly fluid site can still be just inside the nominal face. Treat it
+    // as a contact and use the outward winding, never an inward stencil.
+    const double d2 = norm2(delta);
+    const bool tied_inside = d2<=trial->tie_shift2 && dot(delta,outward)<0.;
+    const double distance = tied_inside ? 0. : std::sqrt(d2);
+    const V normal = distance>1.e-10 ? delta : outward;
     const V unit = normal*(1./std::sqrt(norm2(normal)));
     Pop f{};
     V target{};

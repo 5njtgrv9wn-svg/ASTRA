@@ -67,6 +67,8 @@ For a newly obstructed link with two previously active endpoints use $g=(g_s+f_{
 
 At a fresh exterior site, find the closest triangle point. For each unblocked direction to a donor that remained active, take the positive projection $s$ on the outward unit direction to the fresh site. With wall distance $\ell$, interpolate its target velocity as $u_b+\ell(u_{\rm donor}-u_b)/(\ell+s)$. Average post-collision populations with weights proportional to $w_i s$ and set momentum from the density-weighted target velocities by an equilibrium difference. This keeps the donor stress and updates recursive third moments consistently. A missing donor fails the trial. Refill can launch pressure waves even with accurate mass accounting. [Marson et al., moving-boundary discussion](https://arxiv.org/pdf/2009.04604#page=16)
 
+The lattice-line search translates the skin by a tiny, deterministic offset to classify intersections on edges and vertices. The geometric foot for refill uses the original triangles. A site classified as newly exterior can therefore still lie just inside its nearest nominal face. Only if its distance is within the translation used for that particular raster and its direction points into the triangle, use zero normal distance and the winding's outward normal for refill. This keeps a contact from selecting donors on the solid side. Retain all link, occupancy and surviving-donor tests. A newly uncovered gap without a connected exterior donor still stops the step.
+
 The following momentum exchange uses the moving wall as a local frame. [Wen et al., Eq. 5](https://arxiv.org/pdf/1303.0625#page=7) and [Giovacchini and Ortiz](https://doi.org/10.1103/PhysRevE.92.063302) discuss force and control-volume conventions for moving boundaries.
 
 $$

@@ -100,6 +100,57 @@ class SharpWallTests(unittest.TestCase):
                 self.assertAlmostEqual(d["wall_mass_error"]/(f.rho*f.dx**3), balance, delta=5.e-10)
                 self.assertAlmostEqual(f.dt*(force @ (speed*wall)).sum(), d["ib_body_work"], places=14)
 
+    def test_new_site_at_tied_face_uses_exterior_donors(self):
+        # The lower face advances past z=6 under the deterministic +z
+        # intersection tie break. Unshifted it still misses by 3e-10 dx.
+        # All +z stencil links from the middle of this face enter solid.
+        for collision in ("regularized", "recursive"):
+            for planes in (1, 13):
+                with self.subTest(collision=collision, planes=planes), periodic(
+                        shape=(19, planes, 17), collision=collision) as f:
+                    ymin, ymax = (-.5, .5) if planes == 1 else (3.4, 8.6)
+                    lo, hi = (5.2, ymin, 5.99), (12.8, ymax, 10.37)
+                    p, tri = box(lo, hi, section=(planes == 1))
+                    p *= f.dx
+                    v = np.zeros_like(p)
+                    v[:, 2] = (.01-3.e-10)*f.dx/f.dt
+                    x = p + f.dt*v
+                    f.initialize(np.broadcast_to(v[0], f.shape+(3,)))
+                    f.set_surface(p, tri, periodic_y=(planes == 1))
+                    before = f.solid_mask()
+                    self.assertTrue(before[9, planes//2, 6])
+                    load = f.trial_surface(x, v)
+                    info = f.diagnostics()
+                    self.assertEqual(info["uncovered_sites"], 7*(1 if planes == 1 else 5))
+                    self.assertEqual(info["covered_sites"], 0)
+                    np.testing.assert_allclose(load.sum(axis=0), 0., atol=2.e-11)
+                    f.rollback()
+                    np.testing.assert_array_equal(before, f.solid_mask())
+                    np.testing.assert_array_equal(load, f.trial_surface(x, v))
+                    f.commit()
+                    mask = f.solid_mask()
+                    self.assertFalse(mask[9, planes//2, 6])
+                    wet = before & ~mask
+                    u = f.fields()["velocity"][wet]
+                    np.testing.assert_allclose(u, np.broadcast_to(v[0], u.shape), atol=1.e-12)
+
+    def test_genuine_sealed_gap_still_has_no_donor(self):
+        # No surviving exterior site in the new subcell gap. Neither
+        # another wall nor a solid neighbor is a permissible donor.
+        a, t = box((5.2, -.5, 5.99), (12.8, .5, 10.37), section=True)
+        b, s = box((5.2, -.5, 3.21), (12.8, .5, 5.84), section=True)
+        with periodic() as f:
+            p = np.vstack((a, b))*f.dx
+            v = np.zeros_like(p)
+            v[:len(a), 2] = .02*f.dx/f.dt
+            f.set_surface(p, np.vstack((t, s+len(a))), periodic_y=True)
+            before = f.solid_mask()
+            with self.assertRaisesRegex(RuntimeError, "no exterior donor"):
+                f.trial_surface(p+f.dt*v, v)
+            f.rollback()
+            np.testing.assert_array_equal(before, f.solid_mask())
+            self.assertEqual(f.step, 0)
+
     def test_co_moving_uniform_load(self):
         for collision in ("regularized", "recursive"):
             for ratio in (1., 1.015):

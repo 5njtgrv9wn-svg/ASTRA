@@ -171,6 +171,7 @@ class Geometry {
   }
 
   bool build(const Topology& mesh, V offset) {
+    tie_shift2 = norm2(offset);
     const auto& grid = mesh.grid;
     const int count = extent[0]*extent[1]*extent[2];
     index.assign(count,0);
@@ -251,6 +252,7 @@ class Geometry {
  public:
   std::vector<V> x;
   double volume = 0.;
+  double tie_shift2 = 0.;  // squared translation used by the accepted raster, in lattice units
   std::vector<int> solid;
   std::vector<Cut> cut;
   std::vector<Link> links;
