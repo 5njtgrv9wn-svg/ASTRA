@@ -49,6 +49,9 @@ def _library():
         bind("radiation", integer)
     bind("create", err, ct.POINTER(obj), integer, integer, integer, integer,
          integer, integer, real, real, _PTR, integer)
+    if hasattr(lib, "astra_les_create_mode"):
+        bind("create_mode", err, ct.POINTER(obj), integer, integer, integer, integer,
+             integer, integer, real, real, _PTR, integer, integer)
     bind("destroy", None, obj)
     bind("init", err, obj, _PTR, _PTR)
     bind("trial", err, obj, real, real, ct.c_size_t, _PTR, _PTR, _PTR, _PTR, _PTR)
@@ -121,6 +124,7 @@ class Config:
     gust_amplitude: float
     gust_frequency: float
     gust_cycles: int
+    collision: str = "regularized"
 
 
 class Flow:
@@ -132,6 +136,7 @@ class Flow:
     wraps all axes. 'channel' uses a parabolic inlet specified by the continuum
     bulk speed, periodic y and no-slip z walls half a cell beyond the grid.
     'radiation' replaces the open outlet with a relaxed characteristic exit.
+    collision='recursive' retains all six mixed third-order moments on D3Q19.
     Use cs=0 to disable the Smagorinsky model.
     With open ends, ramp_steps initializes rest with a half-cosine inlet ramp.
     A gust adds a sinusoid along z starting at t=0 and shares this ramp.
@@ -139,7 +144,8 @@ class Flow:
 
     def __init__(self, shape, dx, dt, rho, nu, velocity=(0., 0., 0.),
                  origin=(0., 0., 0.), cs=0.16, boundary="open", ib_iterations=3, threads=1,
-                 ramp_steps=0, gust_amplitude=0., gust_frequency=0., gust_cycles=0):
+                 ramp_steps=0, gust_amplitude=0., gust_frequency=0., gust_cycles=0,
+                 collision="regularized"):
         shape = _shape(shape)
         dx, dt, rho, nu, cs = map(float, (dx, dt, rho, nu, cs))
         if not all(math.isfinite(v) and v > 0 for v in (dx, dt, rho, nu)):
@@ -150,6 +156,8 @@ class Flow:
         origin = _vector(origin, "origin")
         if boundary not in ("periodic", "open", "channel", "radiation"):
             raise ValueError("boundary must be 'periodic', 'open', 'channel' or 'radiation'")
+        if collision not in ("regularized", "recursive"):
+            raise ValueError("collision must be 'regularized' or 'recursive'")
         if boundary != "periodic" and velocity[0] < 0:
             raise ValueError("open inlet requires non-negative x velocity")
         ib_iterations = _integer(ib_iterations, "ib_iterations")
@@ -169,7 +177,7 @@ class Flow:
             raise ValueError("channel velocity must be (mean_U, 0, 0)")
         self._config = Config(shape, dx, dt, rho, nu, velocity, origin, cs,
                               boundary, ib_iterations, threads, ramp_steps, gust_amplitude,
-                              gust_frequency, gust_cycles)
+                              gust_frequency, gust_cycles, collision)
         self._lock = RLock()
         self._speed = dx/dt
         self._area = dx*dx
@@ -201,8 +209,14 @@ class Flow:
                 raise RuntimeError("Radiation support requires rebuilding ASTRA LES and restarting Python")
             mode = 3
         self._handle = ct.c_void_p()
-        _check(self._lib.astra_les_create(ct.byref(self._handle), *shape, mode,
-                                          threads, ib_iterations, tau, cs, _ptr(inlet), bool(ramp_steps)))
+        args = (ct.byref(self._handle), *shape, mode, threads, ib_iterations, tau, cs,
+                _ptr(inlet), bool(ramp_steps))
+        if collision == "recursive":
+            if not hasattr(self._lib, "astra_les_create_mode"):
+                raise RuntimeError("Recursive collision requires rebuilding ASTRA LES and restarting Python")
+            _check(self._lib.astra_les_create_mode(*args, 1))
+        else:
+            _check(self._lib.astra_les_create(*args))
         self._release = weakref.finalize(self, self._lib.astra_les_destroy, self._handle)
         self._last = self._diagnostics(0, np.zeros((0, 3)), np.zeros(6))
         self._pending = None

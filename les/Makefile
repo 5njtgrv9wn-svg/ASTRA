@@ -1,6 +1,7 @@
 # Optional unsteady solver. The existing ASTRA steady build has no NumPy dependency.
 PYTHON ?= python3
 THREADS ?= 1
+COLLISION ?= regularized
 OUT ?= ../runs/les
 FLAGS := -std=c++20 -O3 -ffp-contract=on -fno-math-errno -fPIC -Wall -Wextra
 DEPS := ../solver/physics/types.h
@@ -15,7 +16,7 @@ else
 FLAGS += -pthread -shared
 endif
 
-.PHONY: all check sample study outlet verify clean help
+.PHONY: all check sample study outlet stability verify clean help
 all: build/libastra_les.so
 build/libastra_les.so: flow.cpp lattice.h radiation.h $(DEPS) Makefile
 	@mkdir -p build
@@ -23,26 +24,29 @@ build/libastra_les.so: flow.cpp lattice.h radiation.h $(DEPS) Makefile
 check: all
 	$(PYTHON) -m unittest -v test_les
 sample: all
-	$(PYTHON) taylor_green.py --cells 32 --threads $(THREADS) --out "$(OUT)/tgv32"
+	$(PYTHON) taylor_green.py --collision $(COLLISION) --cells 32 --threads $(THREADS) --out "$(OUT)/tgv32"
 outlet: all
-	$(PYTHON) outlet_study.py --out "$(OUT)/outlet"
+	$(PYTHON) outlet_study.py --collision $(COLLISION) --out "$(OUT)/outlet"
+stability: all
+	$(PYTHON) stability_study.py --out "$(OUT)/stability"
 study: all
-	$(PYTHON) analytic.py --out "$(OUT)/analytic"
-	$(PYTHON) taylor_green.py --cells 64 --threads $(THREADS) --out "$(OUT)/tgv64"
-	$(PYTHON) cylinder.py --cells 16 --threads $(THREADS) --out "$(OUT)/cylinder16"
+	$(PYTHON) analytic.py --collision $(COLLISION) --out "$(OUT)/analytic"
+	$(PYTHON) taylor_green.py --collision $(COLLISION) --cells 64 --threads $(THREADS) --out "$(OUT)/tgv64"
+	$(PYTHON) cylinder.py --collision $(COLLISION) --cells 16 --threads $(THREADS) --out "$(OUT)/cylinder16"
 verify: check
 	$(PYTHON) -c 'import matplotlib.pyplot'
-	$(PYTHON) analytic.py --out "$(OUT)/analytic"
-	$(PYTHON) outlet_study.py --out "$(OUT)/outlet"
-	$(PYTHON) taylor_green.py --cells 32 --threads 1 --out "$(OUT)/tgv32"
-	$(PYTHON) taylor_green.py --cells 64 --threads $(THREADS) --out "$(OUT)/tgv64"
-	$(PYTHON) taylor_green.py --cells 128 --threads $(THREADS) --out "$(OUT)/tgv128"
-	$(PYTHON) cylinder.py --cells 16 --threads $(THREADS) --out "$(OUT)/cylinder16"
-	$(PYTHON) cylinder.py --cells 24 --threads $(THREADS) --out "$(OUT)/cylinder24"
-	$(PYTHON) cylinder.py --cells 32 --threads $(THREADS) --out "$(OUT)/cylinder32"
-	$(PYTHON) cylinder.py --cells 24 --upstream 25 --downstream 25 --height 50 \
+	$(PYTHON) stability_study.py --plot --out "$(OUT)/stability"
+	$(PYTHON) analytic.py --collision $(COLLISION) --out "$(OUT)/analytic"
+	$(PYTHON) outlet_study.py --collision $(COLLISION) --out "$(OUT)/outlet"
+	$(PYTHON) taylor_green.py --collision $(COLLISION) --cells 32 --threads 1 --out "$(OUT)/tgv32"
+	$(PYTHON) taylor_green.py --collision $(COLLISION) --cells 64 --threads $(THREADS) --out "$(OUT)/tgv64"
+	$(PYTHON) taylor_green.py --collision $(COLLISION) --cells 128 --threads $(THREADS) --out "$(OUT)/tgv128"
+	$(PYTHON) cylinder.py --collision $(COLLISION) --cells 16 --threads $(THREADS) --out "$(OUT)/cylinder16"
+	$(PYTHON) cylinder.py --collision $(COLLISION) --cells 24 --threads $(THREADS) --out "$(OUT)/cylinder24"
+	$(PYTHON) cylinder.py --collision $(COLLISION) --cells 32 --threads $(THREADS) --out "$(OUT)/cylinder32"
+	$(PYTHON) cylinder.py --collision $(COLLISION) --cells 24 --upstream 25 --downstream 25 --height 50 \
 	    --threads $(THREADS) --out "$(OUT)/wide24"
-	$(PYTHON) validation_report.py --tgv "$(OUT)/tgv32" "$(OUT)/tgv64" "$(OUT)/tgv128" \
+	$(PYTHON) validation_report.py --collision $(COLLISION) --tgv "$(OUT)/tgv32" "$(OUT)/tgv64" "$(OUT)/tgv128" \
 	    --cylinder "$(OUT)/cylinder16" "$(OUT)/cylinder24" "$(OUT)/cylinder32" "$(OUT)/wide24" \
 	    --outlet "$(OUT)/outlet" \
 	    --out "$(OUT)/report"
@@ -51,9 +55,11 @@ help:
 	@echo "make -C les check              Low-cost math, coupling, restart and continuum tests"
 	@echo "make -C les sample             32^3 Taylor-Green LES to ten convective times"
 	@echo "make -C les outlet             Acoustic, gust and vortex outlet comparisons"
+	@echo "make -C les stability          Compare collision models in periodic and gust cases"
 	@echo "make -C les study              Analytical refinement, 64^3 LES and Re 100 cylinder"
 	@echo "make -C les verify             Full published studies and report, needs Matplotlib"
 	@echo "Set PYTHON=python3 with NumPy installed, THREADS=1 and OUT=../runs/les as needed."
+	@echo "COLLISION=regularized or recursive selects the study model. Stability compares both."
 	@echo "Choose a new output path for each repeat. The study can take several minutes."
 clean:
 	rm -rf build

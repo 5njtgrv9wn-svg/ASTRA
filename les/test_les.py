@@ -1,6 +1,7 @@
 """Cheap regression and continuum checks. The turbulence and wake studies are separate."""
 import copy
 import itertools
+import json
 import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,6 +13,7 @@ from analytic import channel, shear_wave, sheet
 from astra_les import Flow
 from cylinder import analyze
 from outlet_study import pulse, transient
+from stability_study import E, REDUCE, empty_duct, jacobian, mode_measurement, shear_matrix
 
 
 # Independent NumPy formulation with a generated velocity set, full stress tensors,
@@ -26,7 +28,27 @@ def equilibrium(r, u):
     return W*r[..., None]*(1.+3*cu+4.5*cu**2-1.5*(u*u).sum(axis=-1, keepdims=True))
 
 
-def reference_step(f, nu, cs, inlet, walls=False):
+def recursive_populations(r, u, stress):
+    """Set mixed third moments by solving a complete raw moment system.
+
+    This uses neither the pair formulas nor the direction ordering in C++.
+    Keep all raw moments of orders zero, one, two and four unchanged.
+    """
+    mixed = list(itertools.permutations(range(3), 2))
+    powers = [np.ones(len(C)), *C.T]
+    powers.extend(C[:, i]*C[:, j] for i, j in itertools.combinations_with_replacement(range(3), 2))
+    powers.extend(C[:, i]*C[:, j]**2 for i, j in mixed)
+    powers.extend(C[:, i]**2*C[:, j]**2 for i, j in itertools.combinations(range(3), 2))
+    moments = np.asarray(powers)
+    base = equilibrium(r, u)+4.5*W*np.einsum("...ij,qij->...q", stress, H)
+    raw = base @ moments.T
+    for k, (i, j) in enumerate(mixed, 10):
+        raw[..., k] = (r*u[..., i]*(u[..., j]**2+1./3.)
+                       + u[..., i]*stress[..., j, j]+2*u[..., j]*stress[..., i, j])
+    return raw @ np.linalg.inv(moments).T
+
+
+def reference_step(f, nu, cs, inlet, walls=False, recursive=False):
     incoming = np.stack([np.roll(f[..., k], c, (0, 1, 2)) for k, c in enumerate(C)], axis=-1)
     if walls:
         for k, c in enumerate(C):
@@ -49,9 +71,16 @@ def reference_step(f, nu, cs, inlet, walls=False):
         tau = tau0+3*sgs
     corr = np.einsum("...ij,qij->...q", stress, H)
     result = eq + 4.5*W*corr*(1.-1./tau[..., None])
+    if recursive:
+        post = stress*(1.-1./tau[..., None, None])
+        result = recursive_populations(r, u, post)
     if inlet is not None:
-        result[0] = result[1]-eq[1]+equilibrium(r[1], inlet)
-        result[-1] = result[-2]-eq[-2]+equilibrium(np.ones_like(r[-2]), u[-2])
+        if recursive:
+            result[0] = recursive_populations(r[1], inlet, post[1])
+            result[-1] = recursive_populations(np.ones_like(r[-2]), u[-2], post[-2])
+        else:
+            result[0] = result[1]-eq[1]+equilibrium(r[1], inlet)
+            result[-1] = result[-2]-eq[-2]+equilibrium(np.ones_like(r[-2]), u[-2])
         sgs[0] = sgs[1]
         sgs[-1] = sgs[-2]
     return result, sgs
@@ -113,8 +142,10 @@ def reference_outlet(rho, u, mach):
 
 class FluidTests(unittest.TestCase):
     def test_free_stream(self):
-        for boundary in ("open", "periodic", "radiation"):
-            with self.subTest(boundary=boundary), Flow(**config(boundary=boundary)) as flow:
+        for boundary, collision in itertools.product(("open", "periodic", "radiation"),
+                                                     ("regularized", "recursive")):
+            with self.subTest(boundary=boundary, collision=collision), Flow(**config(
+                    boundary=boundary, collision=collision)) as flow:
                 for _ in range(20):
                     self.assertEqual(flow.trial().shape, (0, 3))
                     flow.commit()
@@ -123,6 +154,125 @@ class FluidTests(unittest.TestCase):
                 self.assertLess(abs(fields["density"]-flow.rho).max(), 2.e-12)
                 self.assertLess(abs(fields["pressure"]).max(), 1.e-10)
                 self.assertLess(abs(fields["nu_sgs"]).max(), 1.e-13)
+
+    def test_recursive_raw_moments(self):
+        rng = np.random.default_rng(616)
+        for boundary, cs in itertools.product(("open", "periodic", "channel", "radiation"), (0., .16)):
+            velocity = (.7, 0., 0.) if boundary == "channel" else (.7, .03, -.02)
+            with self.subTest(boundary=boundary, cs=cs), Flow(**config(
+                    boundary=boundary, cs=cs, velocity=velocity, collision="recursive")) as flow:
+                scale = flow.dx/flow.dt
+                r = rng.uniform(.998, 1.002, flow.shape)
+                u = rng.uniform(-.02, .02, flow.shape+(3,))
+                f = recursive_populations(r, u, np.zeros(flow.shape+(3, 3)))
+                flow.initialize(u*scale, r*flow.rho)
+                inlet = np.array(velocity)/scale if boundary != "periodic" else None
+                if boundary=="channel":
+                    eta = (np.arange(flow.shape[2])+.5)/flow.shape[2]
+                    inlet = 6*eta[:, None]*(1.-eta[:, None])*inlet
+                for _ in range(4):
+                    f, sgs = reference_step(f, flow.nu/(scale*flow.dx), cs, inlet,
+                                            walls=boundary=="channel", recursive=True)
+                    if boundary == "radiation":
+                        rb, ub = reference_outlet(r, u, velocity[0]*math.sqrt(3.)/scale)
+                        ri = f[-2].sum(axis=-1)
+                        ui = (f[-2] @ C)/ri[..., None]
+                        stress = np.einsum("...q,qi,qj->...ij", f[-2]-equilibrium(ri, ui), C, C)
+                        f[-1] = recursive_populations(rb, ub, stress)
+                    r = f.sum(axis=-1)
+                    u = (f @ C)/r[..., None]
+                    flow.trial()
+                    flow.commit()
+                    fields = flow.fields()
+                    np.testing.assert_allclose(fields["velocity"], u*scale, atol=1.e-13, rtol=1.e-12)
+                    np.testing.assert_allclose(fields["density"], r*flow.rho, atol=1.e-13, rtol=1.e-13)
+                    np.testing.assert_allclose(fields["nu_sgs"], sgs*scale*flow.dx,
+                                               atol=1.e-14, rtol=1.e-12)
+
+    def test_recursive_immersed_stress_and_restart(self):
+        # Predict independently. Check that the wall impulse changes velocity,
+        # retains stress and re-centres all six mixed third raw moments.
+        rng = np.random.default_rng(428)
+        with TemporaryDirectory() as root, Flow(**config(
+                boundary="periodic", collision="recursive")) as flow:
+            scale = flow.dx/flow.dt
+            r = rng.uniform(.999, 1.001, flow.shape)
+            u = rng.uniform(-.025, .025, flow.shape+(3,))
+            flow.initialize(u*scale, r*flow.rho)
+            f = recursive_populations(r, u, np.zeros(flow.shape+(3, 3)))
+            nu = flow.nu/(scale*flow.dx)
+            f, _ = reference_step(f, nu, flow.config.cs, None, recursive=True)
+            rp = f.sum(axis=-1)
+            up = (f @ C)/rp[..., None]
+            stress = np.einsum("...q,qi,qj->...ij", f-equilibrium(rp, up), C, C)
+            x, v, area = markers(flow)
+            force = flow.trial(x, v, area)
+            flow.trial(x+.01, -v, area)
+            np.testing.assert_array_equal(force, flow.trial(x, v, area))
+            flow.commit()
+            fields = flow.fields()
+            np.testing.assert_allclose(fields["density"], rp*flow.rho, atol=1.e-13, rtol=1.e-13)
+            new = fields["velocity"]/scale
+            fluid = np.einsum("ijk,ijkl->l", rp, new-up)*(flow.dx**3*flow.rho*scale)
+            np.testing.assert_allclose(fluid, -flow.dt*force.sum(axis=0), atol=5.e-15, rtol=1.e-12)
+            f = recursive_populations(rp, new, stress)
+            f, _ = reference_step(f, nu, flow.config.cs, None, recursive=True)
+            path = Path(root)/"checkpoint"
+            flow.save(path)
+            with Flow.load(path, threads=2) as restarted:
+                self.assertEqual(restarted.config.collision, "recursive")
+                for run in (flow, restarted):
+                    run.trial()
+                    run.commit()
+                np.testing.assert_array_equal(flow.fields()["velocity"], restarted.fields()["velocity"])
+            np.testing.assert_allclose(flow.fields()["velocity"],
+                                       scale*(f @ C)/f.sum(axis=-1, keepdims=True),
+                                       atol=2.e-13, rtol=1.e-12)
+
+    def test_short_wave_shear_growth(self):
+        # The legacy projection has a growing short-wave shear branch at this
+        # relaxation time. An exact periodic test distinguishes it from an echo.
+        for collision in ("regularized", "recursive"):
+            with self.subTest(collision=collision):
+                row = mode_measurement(collision)
+                self.assertLess(row["absolute_complex_error"], 1.e-8)
+                if collision=="recursive":
+                    self.assertLess(row["measured_gain"], .995)
+                k = 2.*np.pi*row["order"]/row["sites"]
+                speed, tau = row["speed"], row["tau"]
+                matrix = jacobian((speed, 0., 0.), tau, collision)
+                symbol = (REDUCE*np.exp(-1j*k*E[:, 0])) @ matrix
+                indices = np.ix_([3, 7], [3, 7])
+                # The 3-D map uses pre-collision moments. The two-variable
+                # map uses post-collision ones. Compare at the same time level.
+                post = np.array([[1., 0.], [speed/tau, 1.-1./tau]])
+                axial = shear_matrix(k, speed, tau, collision)[0]
+                np.testing.assert_allclose(post @ symbol[indices], axial @ post,
+                                           atol=2.e-14, rtol=2.e-14)
+
+    def test_recursive_empty_duct(self):
+        row, _, _, _ = empty_duct(16, "recursive")
+        self.assertAlmostEqual(row["amplitude_m_s"], .3, delta=.01)
+        self.assertAlmostEqual(row["phase_deg"], -144., delta=2.)
+        self.assertLess(row["rms_residual_m_s"], .0005)
+        self.assertLess(row["pressure_std_pa"], .2)
+
+    def test_checkpoint_before_collision_option(self):
+        with self.assertRaises(ValueError):
+            Flow(**config(collision="missing"))
+        with TemporaryDirectory() as root, Flow(**config()) as flow:
+            path = Path(root)/"compat.npz"
+            flow.trial(*markers(flow))
+            flow.commit()
+            flow.save(path)
+            with np.load(path, allow_pickle=False) as checkpoint:
+                meta = json.loads(checkpoint["metadata"].item())
+                state = checkpoint["state"]
+            self.assertEqual(meta["config"].pop("collision"), "regularized")
+            np.savez(path, metadata=json.dumps(meta), state=state)
+            with Flow.load(path) as restored:
+                self.assertEqual(restored.config, flow.config)
+                np.testing.assert_array_equal(flow.trial(*markers(flow)), restored.trial(*markers(flow)))
 
     def test_radiation_spatial_terms(self):
         rng = np.random.default_rng(478)

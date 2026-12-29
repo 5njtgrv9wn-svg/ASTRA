@@ -94,7 +94,7 @@ struct Marker {
 class Flow {
   const int nx, ny, nz, workers, iterations;
   const Index n;
-  const bool periodic, channel;
+  const bool periodic, channel, recursive;
   const V freestream;
   V stream;
   const double tau, cs2;
@@ -123,9 +123,12 @@ class Flow {
     for (int k=0; k<Q; ++k)
       f[k*n+dest] = f[k*n+source] +
           (equilibrium(k,inlet?r:1.,inlet?command:u) - equilibrium(k,r,u));
+    if (recursive)
+      third_change(f+source,n,{r,u},{inlet?r:1.,inlet?command:u}).add(f+dest,n);
     f[Q*n+dest] = f[Q*n+source];
   }
 
+  template<bool rr>
   unsigned stream_row(int x, int y) {
     Incoming a;
     for (int k=0; k<Q; ++k) {
@@ -135,7 +138,7 @@ class Flow {
     double* out = candidate.data()+site(x,y,0);
     unsigned bad = 0;
     for (int z=1; z<nz-1; ++z)
-      bad |= collide(a,out,n,z,z-1,z+1,tau,cs2);
+      bad |= collide<rr>(a,out,n,z,z-1,z+1,tau,cs2);
     if (channel) {
       // Half-way bounce back on every link leaving the domain. A diagonal
       // reflects back to its own site, including its original x and y.
@@ -146,11 +149,11 @@ class Flow {
         if (dir[k][2]>0) bottom.p[k] = reflected;
         if (dir[k][2]<0) top.p[k] = reflected;
       }
-      bad |= collide(bottom,out,n,0,0,1,tau,cs2);
-      bad |= collide(top,out,n,nz-1,nz-2,nz-1,tau,cs2);
+      bad |= collide<rr>(bottom,out,n,0,0,1,tau,cs2);
+      bad |= collide<rr>(top,out,n,nz-1,nz-2,nz-1,tau,cs2);
     } else {
-      bad |= collide(a,out,n,0,nz-1,1,tau,cs2);
-      bad |= collide(a,out,n,nz-1,nz-2,0,tau,cs2);
+      bad |= collide<rr>(a,out,n,0,nz-1,1,tau,cs2);
+      bad |= collide<rr>(a,out,n,nz-1,nz-2,0,tau,cs2);
     }
     return bad;
   }
@@ -160,7 +163,7 @@ class Flow {
     run_workers(rows,workers,[&](size_t begin, size_t end) {
       for (size_t j=begin; j<end; ++j) {
         const int x = int(j/ny)+(periodic?0:1), y = int(j%ny);
-        errors[j] = stream_row(x,y);
+        errors[j] = recursive ? stream_row<true>(x,y) : stream_row<false>(x,y);
         if (!periodic && (x==1 || (x==nx-2 && !outlet.enabled()))) {
           const int bx = x==1 ? 0 : nx-1;
           for (int z=0; z<nz; ++z) end_plane(site(bx,y,z),site(x,y,z),x==1,z);
@@ -169,7 +172,7 @@ class Flow {
     });
     if (std::find(errors.begin(),errors.begin()+rows,1u) != errors.begin()+rows)
       throw std::runtime_error("LES predictor outside low-Mach limits. Inspect dt/dx, grid resolution and loads");
-    if (outlet.enabled()) outlet.update(current.data(),candidate.data(),n);
+    if (outlet.enabled()) outlet.update(current.data(),candidate.data(),n,recursive);
     predicted = true;
   }
 
@@ -256,6 +259,8 @@ class Flow {
       kinetic_change += 0.5*r*(norm2(a.u)-norm2(old));
       for (int q=0; q<Q; ++q)
         candidate[q*n+a.site] += equilibrium(q,r,a.u)-equilibrium(q,r,old);
+      if (recursive)
+        third_change(original[j].f,1,{r,old},{r,a.u}).add(candidate.data()+a.site,n);
     }
     info[0] = std::sqrt(rms/area);
     info[1] = std::sqrt(peak);
@@ -278,10 +283,10 @@ class Flow {
 
  public:
   Flow(int x, int y, int z, int boundary, int threads, int ib_iterations,
-       double tau0, double cs, V velocity, bool start_at_rest)
+       double tau0, double cs, V velocity, bool start_at_rest, bool recursive_)
       : nx(x), ny(y), nz(z), workers(threads), iterations(ib_iterations),
         n(grid_size(x,y,z)), periodic(boundary==Periodic), channel(boundary==Channel),
-        freestream(velocity),
+        recursive(recursive_), freestream(velocity),
         stream(start_at_rest? V{} : velocity), tau(tau0), cs2(cs*cs),
         current(n*fields), candidate(n*fields), errors(size_t(x)*y), slot(n,-1),
         outlet(boundary==Radiation,x,y,z,velocity.x) {
@@ -294,6 +299,12 @@ class Flow {
         std::fill_n(f,n,equilibrium(q,1.,stream));
       }
     }
+    // A pure axial equilibrium, including the parabolic profile, has no
+    // mixed cubic moments. A prescribed cross-flow can have nonzero ones.
+    if (recursive && !channel && (stream.y!=0. || stream.z!=0.)) {
+      const Third t(1.,stream);
+      for (Index i=0; i<n; ++i) t.add(current.data()+i,n);
+    }
   }
 
   void initialize(const double* u, const double* rho) {
@@ -302,6 +313,7 @@ class Flow {
       const double r = rho ? rho[i] : 1.;
       if (!valid(r,v)) throw std::runtime_error("initial field outside low-Mach limits");
       for (int q=0; q<Q; ++q) candidate[q*n+i] = equilibrium(q,r,v);
+      if (recursive) Third(r,v).add(candidate.data()+i,n);
       candidate[Q*n+i] = 0.;
     }
     commit();
@@ -382,13 +394,19 @@ int astra_les_abi() { return 4; }
 // Optional boundary mode. Earlier ABI 4 builds accepted only 0 and 1.
 int astra_les_channel() { return les::Channel; }
 int astra_les_radiation() { return les::Radiation; }
-const char* astra_les_create(Flow** f, int nx, int ny, int nz, int boundary, int threads,
-                             int iters, double tau, double cs, const double* u, int ramp) {
+const char* astra_les_create_mode(Flow** f, int nx, int ny, int nz, int boundary, int threads,
+                                  int iters, double tau, double cs, const double* u, int ramp,
+                                  int recursive) {
   return attempt([&] {
     if (boundary<les::Open || boundary>les::Radiation)
       throw std::invalid_argument("unknown LES boundary");
-    *f = new Flow(nx,ny,nz,boundary,threads,iters,tau,cs,les::read3(u),ramp);
+    if (recursive!=0 && recursive!=1) throw std::invalid_argument("unknown LES collision");
+    *f = new Flow(nx,ny,nz,boundary,threads,iters,tau,cs,les::read3(u),ramp,recursive);
   });
+}
+const char* astra_les_create(Flow** f, int nx, int ny, int nz, int boundary, int threads,
+                             int iters, double tau, double cs, const double* u, int ramp) {
+  return astra_les_create_mode(f,nx,ny,nz,boundary,threads,iters,tau,cs,u,ramp,0);
 }
 void astra_les_destroy(Flow* f) { delete f; }
 const char* astra_les_init(Flow* f, const double* u, const double* r) {

@@ -14,7 +14,7 @@ $$
 f_i^{eq}=w_i r\left[1+3 e_i\cdot u+\tfrac92 Q_i:(u u^\mathsf{T})\right].
 $$
 
-Let $P$ denote the deviatoric part of $\sum_i (f_i-f_i^{eq})e_i e_i^\mathsf{T}$. The regularized update is
+Let $P$ denote the deviatoric part of $\sum_i (f_i-f_i^{eq})e_i e_i^\mathsf{T}$. The default second-order update (`collision="regularized"`) is
 
 $$
 f_i^*=f_i^{eq}+\tfrac92 w_i(1-1/\tau)Q_i:P.
@@ -31,6 +31,24 @@ $$
 $$
 
 Here $C_s$ is the input `cs`. The code derives local viscosity from the instantaneous stress. At `cs=0` the calculation retains molecular viscosity and the scheme's own numerical dissipation. There is no dynamic coefficient, wall damping function or wall stress model.
+
+### Recursive regularization
+
+The optional `collision="recursive"` adapts the third-order recurrence of [Malaspinas](https://arxiv.org/abs/1505.06900) and [Coreixas et al.](https://arxiv.org/abs/1704.04413) to the independent moments of D3Q19. Keep the same trace relaxation, shear stress $\Pi=(1-1/\tau)P$ and SGS model. For each ordered pair of distinct coordinates $a,b$ use
+
+$$
+F_{abb}=r u_a u_b^2+u_a\Pi_{bb}+2u_b\Pi_{ab},
+\qquad
+\sum_i e_{ia}e_{ib}^2 f_i^*=r u_a/3+F_{abb}.
+$$
+
+There is no summation over $a,b$. For signs $s_a,s_b\in\{-1,+1\}$, add $(s_a F_{abb}+s_b F_{baa})/4$ to each diagonal population with nonzero components $(s_a,s_b)$ on axes $a,b$. Apply this once for each unordered pair of axes. Add $-s_a(F_{abb}+F_{acc})/2$ to the axis population with sole nonzero component $s_a$, where $b,c$ are the two remaining coordinates. Both corrections are odd under velocity reversal, so mass and even moments stay fixed. The axis corrections cancel the change in momentum from the diagonal corrections.
+
+These six terms exhaust the independent third moments. Every direction has $e_{ia}^3=e_{ia}$ and $e_{ix}e_{iy}e_{iz}=0$. Initialization uses $\Pi=0$. The [population implementation](lattice.h) also updates the six terms at the inlet, outlet and immersed projection using the new density and velocity with the original retained stress. No additional time step, viscosity floor or spatial filter is used.
+
+The two models can differ markedly in their treatment of waves with only a few grid points per wavelength. The [linear stability analysis by Wissocq et al.](https://arxiv.org/abs/2006.07353) discusses directional damping in two dimensions. The [ASTRA comparison](STABILITY.md) measures growth and damping on this three-dimensional lattice, including cases where some perturbations grow even with the recursive option.
+
+## Boundary conditions
 
 Open x boundaries use [non-equilibrium extrapolation](https://doi.org/10.1088/1009-1963/11/4/310) applied to the post-collision state of the immediate interior neighbour. The inlet takes its density and imposes the velocity command. The outlet takes its velocity and sets $r=1$. The untreated transverse directions are periodic. Open boundaries may reflect waves, particularly near a moving structure or when vortices intersect the exit. The inlet command at step $k$ with ramp length $N>0$ is
 
@@ -98,7 +116,7 @@ $$
 
 Apply this identity to each spatial component of $\delta I$. In one correction pass the combined fluid kinetic energy change and reaction work at the proposed wall velocity is $-\delta I^\mathsf{T}(D^{-1}-M/2)\delta I\leq 0$. This statement concerns the projection alone. The complete fluid step also includes collision, transport and any open boundaries.
 
-The projected populations receive the difference of equilibria at the new and predictor velocities with density held fixed. This leaves the retained non-equilibrium stress unchanged and transfers the projected impulse to the next streaming step. The physical reaction on marker $j$ is
+The projected populations receive the difference of second-order equilibria at the new and predictor velocities with density held fixed. The recursive option also updates the six mixed third moments as described above. This leaves the retained non-equilibrium stress unchanged and transfers the projected impulse to the next streaming step. The physical reaction on marker $j$ is
 
 $$
 F_j=-\rho_0\frac{h^4}{\Delta t^2}\sum_{\rm passes}\delta I_j.

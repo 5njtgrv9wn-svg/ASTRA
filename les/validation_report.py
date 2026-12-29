@@ -244,6 +244,8 @@ def wake_study(dirs, out):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--collision", choices=("regularized", "recursive"), default="regularized",
+                        help="require this solver in every supplied study")
     parser.add_argument("--tgv", type=Path, nargs="+")
     parser.add_argument("--cylinder", type=Path, nargs="+")
     parser.add_argument("--outlet", type=Path)
@@ -251,6 +253,15 @@ def main():
     args = parser.parse_args()
     if not args.tgv and not args.cylinder and not args.outlet:
         parser.error("supply at least one Taylor–Green, cylinder or outlet study")
+    directories = (args.tgv or [])+(args.cylinder or [])
+    if args.outlet:
+        directories.append(args.outlet)
+    for directory in directories:
+        # Studies recorded before the collision option always used second-order projection.
+        summary = directory/"summary.json"
+        settings = json.loads(summary.read_text())["config"] if summary.is_file() else {}
+        if settings.get("collision", "regularized") != args.collision:
+            parser.error(f"{directory} does not use --collision {args.collision}")
     args.out.mkdir(parents=True, exist_ok=False)
     if args.tgv:
         tgv_study(args.tgv, args.out)

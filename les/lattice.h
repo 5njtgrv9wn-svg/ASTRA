@@ -41,10 +41,64 @@ inline Macro macro(const double* f, Index n, Index i) {
   return {r, m*(1./r)};
 }
 
+// Six mixed third moments exist on D3Q19. Each term for components abb
+// (a != b) is rho u_a u_b^2 + u_a P_bb + 2 u_b P_ab, with P the retained
+// post-collision stress. Preserve all lower moments by changing only the
+// odd part of each opposite pair and balancing the axis populations.
+struct Stress {
+  double xx, yy, zz, xy, xz, yz;
+};
+struct Third {
+  double xyy, xzz, yxx, yzz, zxx, zyy;
+  Third(double r, V u, Stress p={}) {
+    const double xx = r*u.x*u.x+p.xx;
+    const double yy = r*u.y*u.y+p.yy;
+    const double zz = r*u.z*u.z+p.zz;
+    xyy = u.x*yy + 2*u.y*p.xy;
+    xzz = u.x*zz + 2*u.z*p.xz;
+    yxx = u.y*xx + 2*u.x*p.xy;
+    yzz = u.y*zz + 2*u.z*p.yz;
+    zxx = u.z*xx + 2*u.x*p.xz;
+    zyy = u.z*yy + 2*u.y*p.yz;
+  }
+  void add(double* f, Index n) const {
+    auto pair = [&](int k, double d) { f[k*n] += d; f[(k+1)*n] -= d; };
+    pair(1,-.5*(xyy+xzz));
+    pair(3,-.5*(yxx+yzz));
+    pair(5,-.5*(zxx+zyy));
+    pair(7,.25*(xyy+yxx));
+    pair(9,.25*(xyy-yxx));
+    pair(11,.25*(xzz+zxx));
+    pair(13,.25*(xzz-zxx));
+    pair(15,.25*(yzz+zyy));
+    pair(17,.25*(yzz-zyy));
+  }
+};
+
+// Boundary reconstruction and immersed impulses preserve the source stress.
+// Re-evaluate the recursive terms when the local mean velocity changes.
+inline Third third_change(const double* f, Index n, Macro before, Macro after) {
+  const auto [r,u] = before;
+  const auto [s,v] = after;
+  auto sum = [&](int k) { return f[k*n]+f[(k+1)*n]; };
+  const double xy = sum(7), yx = sum(9), xz = sum(11), zx = sum(13);
+  const double yz = sum(15), zy = sum(17);
+  const Stress p{
+      sum(1)+(xy+yx)+(xz+zx)-r*(1./3+u.x*u.x),
+      sum(3)+(xy+yx)+(yz+zy)-r*(1./3+u.y*u.y),
+      sum(5)+(xz+zx)+(yz+zy)-r*(1./3+u.z*u.z),
+      xy-yx-r*u.x*u.y, xz-zx-r*u.x*u.z, yz-zy-r*u.y*u.z};
+  Third a(r,u,p), b(s,v,p);
+  b.xyy -= a.xyy; b.xzz -= a.xzz; b.yxx -= a.yxx;
+  b.yzz -= a.yzz; b.zxx -= a.zxx; b.zyy -= a.zyy;
+  return b;
+}
+
 // Second-order regularized D3Q19. Projection retains the shear part of the second
 // non-equilibrium moment. The trace relaxes at rate 1 to damp dilatational waves.
 // Both equilibria and retained stresses are evaluated together, in opposite pairs.
 struct Incoming { const double* p[Q]; };
+template<bool recursive>
 inline unsigned collide(const Incoming& a, double* out, Index n, int i, int zm, int zp,
                         double tau0, double cs2) {
   const auto& p = a.p;
@@ -76,7 +130,21 @@ inline unsigned collide(const Incoming& a, double* out, Index n, int i, int zm, 
   const double base = r - 1.5*(mx*u + my*v + mz*w);
   const double sx = 4.5*(mx*u+keep*ax), sy = 4.5*(my*v+keep*ay), sz = 4.5*(mz*w+keep*az);
   const double txy = 9*(mx*v+keep*bxy), txz = 9*(mx*w+keep*bxz), tyz = 9*(my*w+keep*byz);
-  const double px = 3*mx, py = 3*my, pz = 3*mz;
+  double px = 3*mx, py = 3*my, pz = 3*mz;
+  double pxy = px+py, pyx = px-py, pxz = px+pz, pzx = px-pz, pyz = py+pz, pzy = py-pz;
+  if constexpr (recursive) {
+    // Fuse the pair corrections before multiplication by 1/18 or 1/36.
+    const Third t(r,{u,v,w},{keep*ax,keep*ay,keep*az,keep*bxy,keep*bxz,keep*byz});
+    px -= 9*(t.xyy+t.xzz);
+    py -= 9*(t.yxx+t.yzz);
+    pz -= 9*(t.zxx+t.zyy);
+    pxy += 9*(t.xyy+t.yxx);
+    pyx += 9*(t.xyy-t.yxx);
+    pxz += 9*(t.xzz+t.zxx);
+    pzx += 9*(t.xzz-t.zxx);
+    pyz += 9*(t.yzz+t.zyy);
+    pzy += 9*(t.yzz-t.zyy);
+  }
   out[i] = base/3;
   auto pair = [&](int q, double even, double odd, double weight) {
     out[q*n+i] = (even+odd)*weight;
@@ -85,12 +153,12 @@ inline unsigned collide(const Incoming& a, double* out, Index n, int i, int zm, 
   pair(1, base+sx, px, 1./18);
   pair(3, base+sy, py, 1./18);
   pair(5, base+sz, pz, 1./18);
-  pair(7, base+sx+sy+txy, px+py, 1./36);
-  pair(9, base+sx+sy-txy, px-py, 1./36);
-  pair(11, base+sx+sz+txz, px+pz, 1./36);
-  pair(13, base+sx+sz-txz, px-pz, 1./36);
-  pair(15, base+sy+sz+tyz, py+pz, 1./36);
-  pair(17, base+sy+sz-tyz, py-pz, 1./36);
+  pair(7, base+sx+sy+txy, pxy, 1./36);
+  pair(9, base+sx+sy-txy, pyx, 1./36);
+  pair(11, base+sx+sz+txz, pxz, 1./36);
+  pair(13, base+sx+sz-txz, pzx, 1./36);
+  pair(15, base+sy+sz+tyz, pyz, 1./36);
+  pair(17, base+sy+sz-tyz, pzy, 1./36);
   return !valid(r, {u,v,w}) || !(s2 < 1.);
 }
 }  // namespace les

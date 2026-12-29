@@ -6,6 +6,7 @@ No wing data or structural model enters these cases. Run with one worker.
 """
 import argparse
 import csv
+import json
 import math
 from pathlib import Path
 
@@ -38,13 +39,13 @@ def duct(length, speed, boundary, nu=.002, **options):
                 cs=0., boundary=boundary, **options)
 
 
-def pulse(length, speed):
+def pulse(length, speed, collision="regularized"):
     """Right-travelling simple wave. A probe records both passes at 5L/8."""
     steps = round(1.55*length/C)
     amplitude = .001
 
     def trace(extent, boundary):
-        with duct(extent, speed, boundary) as flow:
+        with duct(extent, speed, boundary, collision=collision) as flow:
             width = length/30.
             x = (np.arange(extent+1)[:, None, None]-.25*length)/width
             envelope = np.where(abs(x)<=6., np.exp(-.5*x*x), 0.)
@@ -76,7 +77,7 @@ def pulse(length, speed):
     return rows, dict(reference=reference, **records)
 
 
-def transient(length, speed, ramp):
+def transient(length, speed, ramp, collision="regularized"):
     """Quarter-wave pressure disturbance or half-cosine velocity ramp from rest."""
     periods = 40 if ramp else 16
     steps = round(periods*length/C)
@@ -84,7 +85,8 @@ def transient(length, speed, ramp):
     amplitude = .001
     rows, history = [], {}
     for mode in MODES:
-        with duct(length, speed, mode, ramp_steps=round(2.5*length/C) if ramp else 0) as flow:
+        with duct(length, speed, mode, ramp_steps=round(2.5*length/C) if ramp else 0,
+                  collision=collision) as flow:
             if not ramp:
                 x = np.arange(length+1)[:, None, None]/length
                 rho = np.broadcast_to(1.+amplitude*np.cos(.5*math.pi*x), flow.shape)
@@ -108,7 +110,7 @@ def transient(length, speed, ramp):
     return rows, dict(crossings=time, **history)
 
 
-def packet():
+def packet(collision="regularized"):
     """Localized 3-D pressure perturbation, including oblique incidence."""
     length, span, steps = 64, 40, 80
     speed, amplitude = .05, .001
@@ -117,7 +119,7 @@ def packet():
 
     def trace(extent, mode):
         with Flow((extent+1, span, span), 1., 1., 1., .002, velocity=(speed, 0., 0.),
-                  boundary=mode, cs=0.) as flow:
+                  boundary=mode, cs=0., collision=collision) as flow:
             x, y, z = np.ogrid[:extent+1, :span, :span]
             r2 = (x-44.)**2+(y-19.5)**2+(z-19.5)**2
             rho = 1.+np.where(r2<18.**2, amplitude*np.exp(-r2/18.), 0.)
@@ -141,13 +143,13 @@ def packet():
     return rows
 
 
-def gust():
+def gust(collision="regularized"):
     """A finite two-cycle inlet velocity disturbance tangent to the outlet."""
     length, speed, amplitude, steps = 80, .06, .004, 4100
 
     def trace(extent, mode):
         with duct(extent, speed, mode, nu=.003, gust_amplitude=amplitude,
-                  gust_frequency=.001, gust_cycles=2) as flow:
+                  gust_frequency=.001, gust_cycles=2, collision=collision) as flow:
             result = np.empty((steps, 2))
             site = np.array([[length, 0, 0]])
             for k in range(steps):
@@ -168,7 +170,7 @@ def gust():
     return rows
 
 
-def vortex():
+def vortex(collision="regularized"):
     """Convect a pressure-balanced vortex across the outlet and compare two cuts."""
     length, speed, radius, amplitude = 120, .04, 6., .025
     steps, stride = 1500, 5
@@ -176,7 +178,7 @@ def vortex():
 
     def trace(extent, mode):
         with Flow((extent+1, 1, 64), 1., 1., 1., .002, velocity=(speed, 0., 0.),
-                  boundary=mode, cs=0.) as flow:
+                  boundary=mode, cs=0., collision=collision) as flow:
             x, _, z = np.ogrid[:extent+1, :1, :64]
             x, z = (x-90.)/radius, (z-31.5)/radius
             core = amplitude*np.exp(-.5*(x*x+z*z))
@@ -209,13 +211,15 @@ def vortex():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--collision", choices=("regularized", "recursive"), default="regularized")
     parser.add_argument("--out", type=Path, required=True, help="new directory")
-    out = parser.parse_args().out
+    args = parser.parse_args()
+    out = args.out
     out.mkdir(parents=True, exist_ok=False)
     pulses = []
     for length in (96, 192, 384):
         for speed in (0., .05, .09):
-            rows, record = pulse(length, speed)
+            rows, record = pulse(length, speed, args.collision)
             pulses.extend(rows)
             if length==192 and speed==.05:
                 write_table(out/"pulse_trace.csv",
@@ -224,15 +228,16 @@ def main():
     write_table(out/"pulse.csv", pulses)
     transients = []
     for ramp in (False, True):
-        rows, record = transient(96, .05, ramp)
+        rows, record = transient(96, .05, ramp, args.collision)
         transients.extend(rows)
         write_table(out/("ramp_trace.csv" if ramp else "mode_trace.csv"),
                     [dict(step=k+1, **{name: a[k] for name, a in record.items()})
                      for k in range(0, len(record["crossings"]), 8)])
     write_table(out/"transient.csv", transients)
-    write_table(out/"packet.csv", packet())
-    write_table(out/"gust.csv", gust())
-    write_table(out/"vortex.csv", vortex())
+    write_table(out/"packet.csv", packet(args.collision))
+    write_table(out/"gust.csv", gust(args.collision))
+    write_table(out/"vortex.csv", vortex(args.collision))
+    (out/"summary.json").write_text(json.dumps(dict(config=dict(collision=args.collision)))+"\n")
     print(f"Outlet comparisons saved in {out}")
 
 

@@ -67,6 +67,7 @@ Each `Flow` is an independent domain. Group *all* its immersed surfaces in one c
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `boundary` | `"open"` | Velocity at x-min, gauge pressure zero at x-max, periodic y and z. `"radiation"` replaces the fixed pressure with a characteristic outlet. `"periodic"` wraps all axes. `"channel"` imposes a parabolic inlet and stationary no-slip z walls. |
+| `collision` | `"regularized"` | Second-order projection. `"recursive"` also reconstructs the six independent third moments. |
 | `cs` | 0.16 | Smagorinsky coefficient. Zero disables the model. |
 | `ib_iterations` | 3 | Direct-forcing passes within each trial. Separate from external coupling iterations. |
 | `threads` | 1 | Maximum worker count for the lattice predictor. |
@@ -75,6 +76,12 @@ Each `Flow` is an independent domain. Group *all* its immersed surfaces in one c
 | `gust_cycles` | 0 | Zero gives continuous forcing. A positive integer stops the gust at that many periods from time zero. |
 
 The optional gust prescribes a spatially uniform **inlet** signal. The solver transports it to the wing. It is useful to separate a forced response and subsequent free response by measuring the local flow as well as the command. A periodic response under sustained forcing alone is insufficient evidence for flutter.
+
+### Choosing a collision model
+
+For low-viscosity gust studies like the [Re = 40,000 comparison](STABILITY.md), use `collision="recursive"` and test an empty domain first. At a lattice speed of 0.06 and molecular relaxation time $\tau_0=0.500072$, the default model amplifies short shear waves in periodic flow. The [recursive update](METHOD.md#recursive-regularization) suppressed that effect in the empty-domain test. Some oblique and faster flows still have growing modes. Always check spectra, grid and time-step dependence, including local velocities near the body. The outlet choice controls a separate source of pressure reflections.
+
+Both choices use the same viscosity, SGS closure and lattice size. `flow.config.collision` records the setting. Checkpoints restore it automatically. Earlier checkpoints use `"regularized"`. Rebuild the library and restart Python before requesting the new mode.
 
 ### Radiation outlet
 
@@ -113,6 +120,7 @@ The short suite checks a separate tensor implementation, periodic and open bound
 
 ```sh
 make -C les study PYTHON=python THREADS=2
+make -C les stability PYTHON=python OUT=../runs/comparison
 # Or run the cases individually, including additional resolutions.
 python les/analytic.py --out runs/refinement
 python les/taylor_green.py --cells 64 --threads 2 --out runs/tgv64
@@ -122,7 +130,9 @@ python les/cylinder.py --cells 16 --threads 2 --out runs/cylinder16
 
 The `study` target runs the analytical refinements, 64³ Taylor–Green test and 16-site-per-diameter cylinder. Larger runs can take minutes or longer. `--estimate` gives the cylinder grid allocation and step count before a run. Use `--end 1` and a separate folder for a timing pilot. The short pilot cannot estimate a shedding period.
 
-To repeat [all published studies](VALIDATION.md#reproduction), including the 128³ Taylor–Green run, the larger cylinder domain and figure generation, install Matplotlib 3.6+ and use `make -C les verify PYTHON=python THREADS=4 OUT=../runs/verification`. Allow at least 2 GiB of available memory and a fresh output directory. The full runs can take considerably longer on a single thread.
+`sample`, `outlet`, `study` and `verify` accept `COLLISION=recursive` or the default `COLLISION=regularized`. The individual study scripts and `validation_report.py` use `--collision recursive` or `--collision regularized`. Reports require matching models for all input studies. The `stability` target compares both models. Use `python les/stability_study.py --plot --out runs/stability` to include its figure.
+
+To repeat the [default studies](VALIDATION.md#reproduction), including the 128³ Taylor–Green run, the larger cylinder domain and figure generation, install Matplotlib 3.6+ and use `make -C les verify PYTHON=python THREADS=4 OUT=../runs/verification`. Allow at least 2 GiB of available memory and a fresh output directory. The full runs can take considerably longer on a single thread. The [recursive checks](STABILITY.md#reproduction) use a separate output path.
 
 * **Oblique wave.** The transverse velocity varies as a convected sinusoid with analytic viscous decay. Grid refinement follows a diffusive time-step scaling.
 * **Moving immersed sheet.** One periodic sheet has a fluid face on each side. The harmonic shear force and velocity amplitudes and phases are compared with an exact Stokes solution. The test moves material markers through the periodic seam.

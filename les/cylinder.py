@@ -108,7 +108,7 @@ def run(args):
     stop_step = round(args.end*steps_per_time)
     config = dict(shape=shape, dx=dx, dt=dt, rho=1., nu=.01, velocity=(1., 0., 0.),
                   origin=(-float(args.upstream), 0., -.5*args.height), boundary="open", cs=0.,
-                  threads=args.threads, ib_iterations=args.ib_iterations)
+                  threads=args.threads, ib_iterations=args.ib_iterations, collision=args.collision)
     result = dict(config=config, steps=stop_step, grid_bytes=Flow.grid_bytes(shape),
                   blockage=1./args.height, mach=math.sqrt(3.)*dt/dx, average_after=args.average_after,
                   reference_overset_grid=REFERENCE)
@@ -181,6 +181,7 @@ if __name__ == "__main__":
     parser.add_argument("--end", type=float, default=110., help="convective times")
     parser.add_argument("--average-after", type=float, default=60., help="discard startup before this time")
     parser.add_argument("--threads", type=int, default=1)
+    parser.add_argument("--collision", choices=("regularized", "recursive"), default="regularized")
     parser.add_argument("--ib-iterations", type=int, default=3)
     parser.add_argument("--out", type=Path, help="new output directory")
     parser.add_argument("--estimate", action="store_true", help="print settings, steps and grid allocation only")

@@ -1,6 +1,7 @@
 """Analytical checks for a shear wave, immersed sheet and channel flow."""
 import argparse
 import csv
+import json
 import math
 from pathlib import Path
 
@@ -9,7 +10,7 @@ import numpy as np
 from astra_les import Flow
 
 
-def shear_wave(n):
+def shear_wave(n, collision="regularized"):
     """An oblique, transverse Fourier mode. Its self-advection vanishes identically."""
     if n < 8 or n % 4:
         raise ValueError("use a multiple of four sites, at least 8")
@@ -22,7 +23,7 @@ def shear_wave(n):
     steps = n*n//16
     exact = amplitude*np.sin(phase[..., None] - np.dot(mean, k)*end)*math.exp(-nu*np.dot(k, k)*end)
     with Flow((n, n, n), dx=1./n, dt=end/steps, rho=1., nu=nu,
-              boundary="periodic", cs=0.) as flow:
+              boundary="periodic", cs=0., collision=collision) as flow:
         flow.initialize(mean + amplitude*np.sin(phase[..., None]))
         for _ in range(steps):
             flow.trial()
@@ -32,7 +33,7 @@ def shear_wave(n):
                                                                / np.linalg.norm(exact)))
 
 
-def sheet(n, periods=3):
+def sheet(n, periods=3, collision="regularized"):
     """A plane moving tangentially in a periodic fluid slab of height 1 m.
 
     The exact Stokes solution obeys iω U = ν U'' with U(0)=U(1)=A. A single
@@ -54,7 +55,8 @@ def sheet(n, periods=3):
     measured = np.zeros(n, dtype=complex)
     reaction = 0.j
     peak_slip = 0.
-    with Flow((4, 4, n), dx, dt, rho, nu, boundary="periodic", cs=0., ib_iterations=1) as flow:
+    with Flow((4, 4, n), dx, dt, rho, nu, boundary="periodic", cs=0., ib_iterations=1,
+              collision=collision) as flow:
         initial = np.zeros(flow.shape+(3,))
         initial[..., 0] = exact.real
         flow.initialize(initial)
@@ -76,7 +78,7 @@ def sheet(n, periods=3):
                 phase_error_deg=float(np.angle(reaction/shear, deg=True)), slip_max_m_s=peak_slip)
 
 
-def channel(n):
+def channel(n, collision="regularized"):
     """Plane Poiseuille flow driven by an inlet profile and outlet pressure.
 
     H=1, L=2, Re=1. Use the central half of the channel to compare velocity
@@ -95,7 +97,8 @@ def channel(n):
     x = (np.arange(n+1)-n//2)*dx
     history = []
     with Flow((2*n+1, 1, n), dx, dt, rho, nu, origin=(0., 0., .5*dx),
-              velocity=(speed, 0., 0.), boundary="channel", ramp_steps=n*n, cs=0.) as flow:
+              velocity=(speed, 0., 0.), boundary="channel", ramp_steps=n*n, cs=0.,
+              collision=collision) as flow:
         for step in range(1, steps+1):
             flow.trial()
             flow.commit()
@@ -122,17 +125,19 @@ def channel(n):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--collision", choices=("regularized", "recursive"), default="regularized")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=False)
     for experiment, sizes in [(shear_wave, [16, 24, 32, 48]), (sheet, [12, 24, 48, 96]),
                               (channel, [12, 24, 48])]:
-        rows = [experiment(n) for n in sizes]
+        rows = [experiment(n, collision=args.collision) for n in sizes]
         with (args.out/(experiment.__name__+".csv")).open("w", newline="") as dest:
             writer = csv.DictWriter(dest, rows[0].keys(), lineterminator="\n")
             writer.writeheader()
             writer.writerows(rows)
         print(experiment.__name__, rows)
+    (args.out/"summary.json").write_text(json.dumps(dict(config=dict(collision=args.collision)))+"\n")
 
 
 if __name__ == "__main__":

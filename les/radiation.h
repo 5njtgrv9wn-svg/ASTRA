@@ -75,7 +75,7 @@ class RadiationOutlet {
 
   bool enabled() const { return plane!=0; }
 
-  void update(const double* current, double* candidate, Index n) {
+  void update(const double* current, double* candidate, Index n, bool recursive) {
     for (Index i=0; i<plane; ++i) {
       const Index site = n-plane+i;
       a[i] = normal(macro(current,n,site),macro(current,n,site-plane));
@@ -92,6 +92,8 @@ class RadiationOutlet {
       for (int k=0; k<Q; ++k)
         candidate[k*n+site] = candidate[k*n+inner] +
             (equilibrium(k,face.rho,face.u)-equilibrium(k,r,u));
+      if (recursive)
+        third_change(candidate+inner,n,{r,u},face).add(candidate+site,n);
       candidate[Q*n+site] = candidate[Q*n+inner];
     }
   }

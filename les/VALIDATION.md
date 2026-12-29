@@ -2,9 +2,13 @@
 
 Measured on an Apple M6, macOS 27.2.1, Apple clang 21.0.0, Python 3.9.6 and NumPy 1.26.4. The CPU engine uses double precision. These tests cover the new physical-time path. The existing steady aircraft calculations have different governing models and grids.
 
+The tables below use `collision="regularized"`. See [short-wave stability and recursive comparisons](STABILITY.md) for the optional collision rule, its limitations and a repeat of the analytical, outlet, Taylor–Green and large-domain wake studies.
+
 ## What the short tests exercise
 
-`make check-les` passed 21 tests. The lattice is checked against an independent NumPy implementation with a different direction order, full stress tensors and a fixed-point SGS update. The suite compares open and periodic cases with and without the closure and checks channel reflections, inlet profiles and wall clearances. The radiation boundary tests compare to a matrix form of characteristic flux splitting, check acoustic decay and verify recovery after a ramp. Additional checks cover a ramped inlet and gust cutoff, committed probes, recovery after a failed trial, identical repeated trials, restart on a different thread count, quadrature splitting, conservative force and torque transfer, and a periodic multi-step momentum balance with moving markers. See the [tests and numerical tolerances](test_les.py).
+`make check-les` passed 26 tests. The lattice is checked against an independent NumPy implementation with a different direction order, full stress tensors and a fixed-point SGS update. The suite compares open and periodic cases with and without the closure and checks channel reflections, inlet profiles and wall clearances. The radiation boundary tests compare to a matrix form of characteristic flux splitting, check acoustic decay and verify recovery after a ramp. Additional checks cover a ramped inlet and gust cutoff, committed probes, recovery after a failed trial, identical repeated trials, restart on a different thread count, quadrature splitting, conservative force and torque transfer, and a periodic multi-step momentum balance with moving markers. See the [tests and numerical tolerances](test_les.py).
+
+For recursive regularization, a separate 19 × 19 raw-moment solve gives reference populations for all four boundary types with SGS on and off. Tests also cover the stress after a wall impulse, restart with both old and new checkpoint metadata, small-amplitude periodic growth rates and gust convection in a domain without a wall. The [stability study](stability_study.py) compares both collision models with an independent Fourier analysis.
 
 The Taylor–Green and cylinder studies preceded the addition of channel boundaries. The channel-enabled build reproduced the full 32³ Taylor–Green history and a 278-step, 16-interval cylinder pilot. The repeated histories matched at every recorded sample. Final cylinder velocities and pressures matched exactly at every site.
 
@@ -153,6 +157,7 @@ For planning, the 32³ Taylor–Green sample took 2.1 s with one worker. The lar
 
 ```sh
 make check-les
+python3 les/stability_study.py --plot --out runs/verification/stability
 python3 les/analytic.py --out runs/verification/analytic
 python3 les/outlet_study.py --out runs/verification/outlet
 python3 les/taylor_green.py --cells 32 --threads 1 --out runs/verification/tgv32
