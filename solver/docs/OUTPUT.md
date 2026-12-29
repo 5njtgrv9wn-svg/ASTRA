@@ -65,9 +65,12 @@ Residual = root mean square over all cells of (sum of outward fluxes - source x 
 
 ## fields.bin, fields.json
 float32, little-endian, interior cells only. Order: variable, block, k, j, i, with i fastest.
-Also written every 15 minutes during a run, so `--restart` with the same output directory goes on after a crash; iterations then count from 1 again, and history.csv is new.
-Variables: rho, u, v, w, dp = p - p_inf, k, omega, mut (solver units; see `units` in fields.json).
+The solver also writes a state about every 15 minutes. Use `--restart` with the saved run and a new output directory. The iteration counter starts at 1 again. Reusing the original output directory replaces its history.
+
+The eight arrays are rho, u, v, w, dp = p - p_inf, k, omega and mut, in the units recorded in `fields.json`.
 Value of variable n in cell (i,j,k) of block b: `n*cells + offset[b] + i + ni*(j + nj*k)`.
+
+A restart reads the first seven arrays. The eighth, eddy viscosity, is derived from the current state and gradients. For SSTm the CPU recomputes this quantity on the host and the GPU uses the Metal value. A single-record run with `--restart DIR --max-iter 1` writes the evaluation before any update. Its iteration-limit exit code is 3. Use this to compare output on two devices with the same input state. See the [restart comparison](../../tools/restart_fields.py).
 
 ## sensor.bin
 float32 per cell, order of one variable of fields.bin. Sum over the index directions of

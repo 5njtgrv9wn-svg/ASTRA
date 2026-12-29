@@ -81,6 +81,12 @@ def patch_nodes(raw, offset, cells, ranges):
     return wall, outer, shape, "ijk"[n]+("+" if high else "−")
 
 
+def first_cell(grid,index):
+    """One-based i, j, k of the first interior cell in a wall patch."""
+    _,ranges = grid.walls[index]
+    return tuple(max(0,a)+1 for a,_ in ranges)
+
+
 def wall_patches(folder, g, info, stack):
     """Read the node plane on the wall and the first plane inside the fluid."""
     offsets, start = [], 4+12*len(g.cells)
@@ -118,6 +124,7 @@ def extract(folder, runs, mirror=False):
         results = [solution(Path(run), g.cells, stack) for run in runs]
         for b,name,(wall,outer,(nx,ny),side) in wall_patches(folder,g,info,stack):
             patches.append(dict(name=name, block=b+1, side=side, nx=nx, ny=ny,
+                                cell=first_cell(g,len(patches)),
                                 node=len(xyz)//3, start=len(samples)//4))
             for point in wall:
                 xyz.extend(point)

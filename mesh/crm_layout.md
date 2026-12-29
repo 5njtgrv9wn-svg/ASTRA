@@ -3,7 +3,7 @@
 Half model, wing and body of the NASA Common Research Model, from `model/shapes/crm_wb.bsp`. Lengths are in reference chords (275.80 in).
 Tags as in PLAN.md: [L] and similar = page opened, listed at the end; everything else is our design, calculation or measurement on the meshes.
 
-**Status.** `bin/genwb3d crm_wb <level> grids` builds the real wing-body. Gate: passed on coarse, medium and fine without exceptions; `solver/tools/checkgrid.py` accepts all three. The present settings gather cells at the nose and tail; those grids are in `grids/crm_wb_v2`. The first version, with long cells there, is in `grids/crm_wb`; the program no longer builds it. The older analytic stand-in, case `wb_standin`, still builds with the same program and passes the gate on all three levels. **The stand-in is not the CRM.** The version with tail is only designed.
+**Status.** `bin/genwb3d crm_wb <level> grids` builds the real wing-body. Gate: passed on coarse, medium and fine without exceptions; `solver/tools/checkgrid.py` accepts all three. The present settings gather cells at the nose and tail; those grids are in `grids/crm_wb_v2`. The first version, with long cells there, is in `grids/crm_wb`; the program no longer builds it. The older analytic stand-in, case `wb_standin`, still builds with the same program and passes the gate on all three levels. **The stand-in is not the CRM.** The [wing–body–tail layout](#version-with-tail-as-built) has also been built and checked on four grids.
 
 ## Idea
 
@@ -131,7 +131,7 @@ Between the nodes the flat cell faces cut corners by much more: on fine up to 7e
 | Shock band | 0.54% at best on fine, against 0.3 to 0.5% wanted | see above |
 | Wake | an O-mesh does not follow the wake with fine cells | |
 
-Smallest angles near walls: 22.7 / 20.3 / 20.1 degrees against a limit of 20, so medium and fine pass with little to spare. No solver run has used these meshes yet.
+Smallest angles near walls: 22.7 / 20.3 / 20.1 degrees against a limit of 20, so medium and fine pass with little to spare. The [run table](../docs/results/runs.csv) records the subsequent wing–body calculations.
 
 If the wake or the tail proves to matter: split block 1 aft of the trailing edge into its own block for the tail and the wake, or add a C-type block behind the trailing edge, about 0.4 M cells taken from blocks 1 and 2.
 
@@ -177,13 +177,13 @@ Nodes on the walls are at most 1.1e-4 from the shape (beside the wing's trailing
 
 **Fine starts from a smaller wing-body grid.** `genwb3d crm_wb fine_tail` has 192 cells round the wing instead of 240 and 90 layers instead of 96 off the wing: 3,755,160 cells, gate passed. The v2 fine grid leaves no room for the tail below 5 million. The drag with and without tail on fine must therefore be compared with `fine_tail`, not with v2 fine. Coarse and medium compare with v2 directly.
 
-**Weak spots.** Fine has only 1.26 times the cells of medium, so the three levels are no even refinement. The largest spanwise cell on the tail is 0.16 chord (coarse, medium) and 0.20 (fine), 10 to 15 % of its span. Growth over whole lines, which the gate does not limit, reaches 10 to 20 at the blunt trailing edge of the tail cap. Near the nose of the tail cap neighbouring spanwise cells differ by up to a factor of 4 to 5. Block sizes are not divisible by 6, so few coarser levels can be made by leaving out nodes. No flow has been computed on these grids.
+**Weak spots.** Fine has only 1.26 times the cells of medium, so the three levels are no even refinement. The largest spanwise cell on the tail is 0.16 chord (coarse, medium) and 0.20 (fine), 10 to 15 % of its span. Growth over whole lines, which the gate does not limit, reaches 10 to 20 at the blunt trailing edge of the tail cap. Near the nose of the tail cap neighbouring spanwise cells differ by up to a factor of 4 to 5. Block sizes are not divisible by 6, so few coarser levels can be made by leaving out nodes. The [validation record](../docs/validation.md) reports the subsequent fixed-lift solutions.
 
 **Lessons.** (1) The box needs a front well ahead of the tail: the patch must reach forward to about x = 7.3. (2) The nodes on the box must be free in the plan; with fixed ones, lines met the box at 6 degrees near its corners. (3) Rows in the body's layer must take their places from the row on the body; found one by one, they differ by more than the first cell. (4) On the 0.0019 wide base all columns need the same spacing along the span, else its cells shear. (5) Where the kept grid's front corner of the patch is sharp (44 degrees for A = 24, B = 18 on fine), the two new cells there share that angle and fail; choose A and B where it is above 60. (6) The checker counts 160 degrees as 20: own quality tools must do the same.
 
-## Display level (layout settled in parts, full mesh not built yet)
+## Display level
 
-One mesh of the airplane with tail for a final display result, as large as the GPU can hold: 18 blocks, 14,254,224 cells, 16,452,384 with two ghost layers. The sizes stand in `kDisplay` (genwb3d.cpp) and in the row `display` of the tail table (gentail3d.cpp). Block sizes are not divisible by 6.
+The display grid has 18 blocks with 14,254,224 cells, or 16,452,384 with two ghost layers. The [full rebuild](../docs/validation.md#independent-checks-of-the-display-run) reproduced the mesh and the converged SSTm solution byte for byte. The [wall spacing study](../docs/wall-spacing.md) locates the largest jumps near the tail. The sizes stand in `kDisplay` (genwb3d.cpp) and in the row `display` of the tail table (gentail3d.cpp). Block sizes are not divisible by 6.
 
 - **Shock.** `WingShock` holds the shock's place on the upper surface along the span. Planned cells there are 0.31 to 0.32 % of the local chord out to 0.81 of the span, 0.36 % at 0.90, 0.45 % at 0.935 and 0.55 % at the tip. Growth outside is at most 1.14.
 - **Tail edge of the body.** With 164 spanwise cells the checker's near-wall zone reaches layer 55, 0.16 chord from the body. There the lines leaving the lower end of the tail edge came down to 10 degrees. The wide fan these lines need at the wall now fades within 0.04 chord to 0.7 of its tilt (`FANFAR`, `FANLEN`), and `BEND` is 0.145. That gives 20 degrees or more.
