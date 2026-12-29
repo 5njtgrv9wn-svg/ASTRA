@@ -1,9 +1,10 @@
 // Pictures of an airplane solution in perspective, both halves shown (mirrored at y = 0).
 //   render GRID_DIR RUN_DIR OUT.png  key=value ...
-// keys: eye=x,y,z  at=x,y,z  up=x,y,z  fov=deg  size=W,H  color=cp|grey|reversed (red where the air at the wall moves forward)  range=lo,hi  bubble=0|1 (surface Mach = 1, see-through)
+// keys: eye=x,y,z  at=x,y,z  up=x,y,z  fov=deg  size=W,H  color=cp|grey|reversed (red for negative axial velocity near the wall)  range=lo,hi  bubble=0|1 (surface Mach = 1, see-through)
 //       cuts=y1,y2,..  (planes coloured by Mach)  box=x0,x1,z0,z1 (part of a cut that is drawn)  mach=lo,hi  half=0|1 (1: one half only)
 //       calm=M,d (a cut is left out where its Mach number is within d of M)
 // Values are averaged from cells to mesh points inside each block. The picture has a transparent background.
+#include "../core/json.h"
 #include <zlib.h>
 #include <algorithm>
 #include <array>
@@ -11,7 +12,9 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <sstream>
 #include <stdexcept>
@@ -30,21 +33,60 @@ struct Block { int n[3]; std::vector<V> p; std::vector<float> cp, mach, u;
   size_t at(int i, int j, int k) const { return size_t(i) + size_t(n[0]) * (size_t(j) + size_t(n[1]) * size_t(k)); } };
 struct Patch { int b, f, r[4]; };
 
-static std::vector<float> list(const std::string& s) { std::vector<float> o; std::stringstream t(s); std::string w; while (getline(t, w, ',')) o.push_back(std::stof(w)); return o; }
+static std::vector<float> list(const std::string& s) {
+  std::vector<float> o; std::stringstream t(s); std::string w;
+  while (getline(t, w, ',')) {
+    size_t used = 0;
+    float value = std::stof(w, &used);
+    if (!std::isfinite(value) || used != w.size()) throw std::runtime_error("invalid number in " + s);
+    o.push_back(value);
+  }
+  return o;
+}
 template <class T> static void take(std::ifstream& f, T* p, size_t n) { if (!f.read(reinterpret_cast<char*>(p), std::streamsize(n * sizeof(T)))) throw std::runtime_error("file too short"); }
 
-static std::vector<Block> load(const std::string& grid, const std::string& run) {
+static std::vector<Block> load(const std::string& grid, const std::string& run, bool needMach) {
+  const Json meta = read_json(run + "/fields.json");
+  const Json& units = meta.at("units");
+  const bool compressible = units.text("equations") == "compressible";
+  if (!compressible && units.text("equations") != "incompressible") throw std::runtime_error("unknown flow equations");
+  if (!compressible && needMach) throw std::runtime_error("Mach plots require a compressible solution");
+  const float speed = float(units.number("speed")), dynamicPressure = 0.5f * speed * speed;
+  const float gamma = float(units.number("gamma")), pInf = float(units.number("p_inf"));
+  if (units.number("rho_inf") != 1 || !(speed > 0 && dynamicPressure > 0 && std::isfinite(dynamicPressure)) ||
+      (compressible && !(gamma > 1 && pInf > 0))) throw std::runtime_error("invalid reference state");
+  const Json& vars = meta.at("variables");
+  const std::array<std::string, 8> expected = {"rho","u","v","w","dp","k","omega","mut"};
+  if (meta.text("type") != "float32" || meta.text("byte_order") != "little" ||
+      meta.text("order") != "variable, block, k, j, i (i fastest); interior cells only" ||
+      vars.arr.size() != expected.size()) throw std::runtime_error("unexpected volume layout");
+  for (size_t v = 0; v < expected.size(); ++v)
+    if (vars.arr[v].str != expected[v]) throw std::runtime_error("unexpected field order");
   std::ifstream g(grid + "/grid.x", std::ios::binary), q(run + "/fields.bin", std::ios::binary);
   if (!g || !q) throw std::runtime_error("cannot open grid.x or fields.bin");
   int nb; take(g, &nb, 1);
+  const auto& blocks = meta.at("blocks").arr;
+  if (nb < 1 || size_t(nb) != blocks.size()) throw std::runtime_error("grid and solution block counts differ");
   std::vector<Block> B(static_cast<size_t>(nb));
   for (auto& b : B) take(g, b.n, 3);
-  size_t cells = 0;
+  size_t cells = 0, bytes = 4 + 12 * blocks.size();
+  for (size_t id = 0; id < B.size(); ++id) {
+    const auto& b = B[id];
+    const auto& dims = blocks[id].at("cells").arr;
+    if (dims.size() != 3 || blocks[id].number("offset") != cells) throw std::runtime_error("unexpected block layout");
+    for (int d = 0; d < 3; ++d)
+      if (b.n[d] < 2 || b.n[d] > 100000 || dims[d].num != b.n[d]-1)
+        throw std::runtime_error("grid and solution dimensions differ");
+    bytes += 24 * size_t(b.n[0]) * size_t(b.n[1]) * size_t(b.n[2]);
+    cells += size_t(b.n[0] - 1) * size_t(b.n[1] - 1) * size_t(b.n[2] - 1);
+  }
+  if (meta.number("cells") != cells || std::filesystem::file_size(grid + "/grid.x") != bytes ||
+      std::filesystem::file_size(run + "/fields.bin") != 4 * expected.size() * cells)
+    throw std::runtime_error("grid or solution size mismatch");
   for (auto& b : B) {
     std::vector<double> x(b.at(0, 0, b.n[2]));
     b.p.resize(x.size());
     for (int d = 0; d < 3; d++) { take(g, x.data(), x.size()); for (size_t i = 0; i < x.size(); i++) (d == 0 ? b.p[i].x : d == 1 ? b.p[i].y : b.p[i].z) = float(x[i]); }
-    cells += size_t(b.n[0] - 1) * size_t(b.n[1] - 1) * size_t(b.n[2] - 1);
   }
   std::vector<float> f[5];
   for (auto& v : f) { v.resize(cells); take(q, v.data(), cells); }              // rho, u, v, w, dp
@@ -52,8 +94,13 @@ static std::vector<Block> load(const std::string& grid, const std::string& run) 
   for (auto& b : B) {
     std::vector<float> w(b.p.size()); b.cp.assign(b.p.size(), 0); b.mach.assign(b.p.size(), 0); b.u.assign(b.p.size(), 0);
     for (int k = 0; k + 1 < b.n[2]; k++) for (int j = 0; j + 1 < b.n[1]; j++) for (int i = 0; i + 1 < b.n[0]; i++, c++) {
-      float cp = f[4][c] / (0.5f * 0.85f * 0.85f), a2 = 1.4f * (1 / 1.4f + f[4][c]) / f[0][c];
-      float m = std::sqrt((f[1][c] * f[1][c] + f[2][c] * f[2][c] + f[3][c] * f[3][c]) / a2);
+      float cp = f[4][c] / dynamicPressure, m = 0;
+      if (needMach) {
+        float a2 = gamma * (pInf + f[4][c]) / f[0][c];
+        if (!(f[0][c] > 0 && a2 > 0 && std::isfinite(a2))) throw std::runtime_error("invalid acoustic state");
+        m = std::sqrt((f[1][c] * f[1][c] + f[2][c] * f[2][c] + f[3][c] * f[3][c]) / a2);
+      }
+      if (!std::isfinite(cp) || !std::isfinite(m) || !std::isfinite(f[1][c])) throw std::runtime_error("invalid field sample");
       for (int h = 0; h < 8; h++) { size_t p = b.at(i + (h & 1), j + ((h >> 1) & 1), k + (h >> 2)); w[p]++; b.cp[p] += cp; b.mach[p] += m; b.u[p] += f[1][c] > 0 ? 1.f : -1.f; }
     }
     for (size_t i = 0; i < w.size(); i++) { b.cp[i] /= w[i]; b.mach[i] /= w[i]; b.u[i] /= w[i]; }
@@ -62,7 +109,16 @@ static std::vector<Block> load(const std::string& grid, const std::string& run) 
 }
 static std::vector<Patch> walls(const std::string& grid) {
   std::ifstream f(grid + "/grid.nmf"); std::vector<Patch> o; std::string l;
-  while (getline(f, l)) { std::istringstream s(l); std::string w; Patch p; if (s >> w && w == "WALL" && s >> p.b >> p.f >> p.r[0] >> p.r[1] >> p.r[2] >> p.r[3]) { p.b--; o.push_back(p); } }
+  if (!f) throw std::runtime_error("cannot open grid.nmf");
+  while (getline(f, l)) {
+    std::istringstream s(l); std::string w; Patch p;
+    if (!(s >> w) || w != "WALL") continue;
+    if (!(s >> p.b >> p.f >> p.r[0] >> p.r[1] >> p.r[2] >> p.r[3]) || p.b < 1 || p.f < 1 || p.f > 6)
+      throw std::runtime_error("invalid wall record");
+    --p.b;
+    for (int r : {0, 2}) if (p.r[r] > p.r[r+1]) std::swap(p.r[r], p.r[r+1]);
+    o.push_back(p);
+  }
   return o;
 }
 
@@ -134,11 +190,24 @@ int main(int argc, char** argv) try {
   for (int i = 4; i < argc; i++) { std::string a = argv[i]; size_t e = a.find('='); if (e == std::string::npos || !K.count(a.substr(0, e))) { fprintf(stderr, "unknown option %s\n", argv[i]); return 2; } K[a.substr(0, e)] = a.substr(e + 1); }
   const int SS = 3;
   auto sz = list(K["size"]), e = list(K["eye"]), a = list(K["at"]), u = list(K["up"]), rg = list(K["range"]), mr = list(K["mach"]), bx = list(K["box"]), calm = list(K["calm"]);
+  if (sz.size() != 2 || sz[0] < 1 || sz[1] < 1 || sz[0] != std::floor(sz[0]) || sz[1] != std::floor(sz[1]) ||
+      double(sz[0])*sz[1]*SS*SS*3 > std::numeric_limits<int>::max())
+    throw std::runtime_error("invalid image size");
+  if (e.size() != 3 || a.size() != 3 || u.size() != 3 || bx.size() != 4 || calm.size() != 2 ||
+      rg.size() != 2 || mr.size() != 2 || rg[0] >= rg[1] || mr[0] >= mr[1])
+    throw std::runtime_error("invalid camera or colour range");
+  if (K["color"] != "cp" && K["color"] != "grey" && K["color"] != "reversed")
+    throw std::runtime_error("unknown colour mode");
+  for (auto key : {"bubble", "half"})
+    if (K[key] != "0" && K[key] != "1") throw std::runtime_error("expected 0 or 1");
+  auto fov = list(K["fov"]);
+  if (fov.size() != 1 || fov[0] <= 0 || fov[0] >= 180) throw std::runtime_error("invalid field of view");
   int W = int(sz.at(0)), H = int(sz.at(1));
   Image I(W * SS, H * SS);
   I.eye = {e.at(0), e.at(1), e.at(2)}; I.Z = unit(V{a.at(0), a.at(1), a.at(2)} - I.eye); I.X = unit(cross(I.Z, V{u.at(0), u.at(1), u.at(2)})); I.Y = cross(I.X, I.Z);
-  I.scale = I.H * 0.5f / std::tan(std::stof(K["fov"]) * float(M_PI) / 360);
-  auto B = load(argv[1], argv[2]);
+  I.scale = I.H * 0.5f / std::tan(fov[0] * float(M_PI) / 360);
+  if (!(dot(I.X,I.X) > 0 && std::isfinite(I.scale))) throw std::runtime_error("invalid viewing direction");
+  auto B = load(argv[1], argv[2], K["bubble"] == "1" || !K["cuts"].empty());
   int sides = K["half"] == "1" ? 1 : 2;
   V light = unit(-1.f * I.Z + 0.9f * I.Y - 0.5f * I.X);
   auto shade = [&](V n) { n = unit(n); if (dot(n, I.Z) > 0) n = -1.f * n; float l = 0.5f + 0.5f * dot(n, light), g = std::max(0.f, dot(n, unit(light - I.Z))); return std::pair<float, float>(0.42f + 0.62f * l, 0.16f * std::pow(g, 40.f)); };
@@ -148,7 +217,9 @@ int main(int argc, char** argv) try {
   struct Shared { V n; float s; };
   std::map<std::array<float, 3>, std::vector<Shared>> edge; std::vector<std::array<int, 2>> dims; std::vector<std::vector<Vertex>> skins;
   for (auto& w : walls(argv[1])) {
-    Block& b = B[size_t(w.b)]; int d = (w.f - 1) / 2, fixed = d == 0 ? 2 : d == 1 ? 0 : 1, A = d == 0 ? 0 : d == 1 ? 1 : 2, C = d == 0 ? 1 : d == 1 ? 2 : 0;
+    Block& b = B.at(size_t(w.b)); int d = (w.f - 1) / 2, fixed = d == 0 ? 2 : d == 1 ? 0 : 1, A = d == 0 ? 0 : d == 1 ? 1 : 2, C = d == 0 ? 1 : d == 1 ? 2 : 0;
+    if (w.r[0] < 1 || w.r[1] > b.n[A] || w.r[0] == w.r[1] ||
+        w.r[2] < 1 || w.r[3] > b.n[C] || w.r[2] == w.r[3]) throw std::runtime_error("wall outside grid");
     int n1 = w.r[1] - w.r[0] + 1, n2 = w.r[3] - w.r[2] + 1; std::vector<Vertex> v(size_t(n1) * size_t(n2));
     for (int q = 0; q < n2; q++) for (int p = 0; p < n1; p++) { int i[3]; i[fixed] = w.f % 2 ? 0 : b.n[fixed] - 1; i[A] = w.r[0] - 1 + p; i[C] = w.r[2] - 1 + q; size_t m = b.at(i[0], i[1], i[2]); v[size_t(p + n1 * q)] = {b.p[m], {0, 0, 0}, reversed ? b.u[m] : b.cp[m]}; }
     for (int q = 0; q + 1 < n2; q++) for (int p = 0; p + 1 < n1; p++) {

@@ -9,6 +9,7 @@ sample:
 check: all
 	python3 tools/test_memory.py
 	python3 tools/test_walls.py
+	python3 tools/test_render.py
 	python3 tools/test_m6_a606.py
 	python3 tools/test_m6_shear.py
 	python3 -m model.check_cases

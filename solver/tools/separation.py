@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """separation.py GRID_DIR RUN_DIR: patches of reversed flow at the walls of a saved solution.
-A wall face counts as reversed when the velocity in its first cell, which has the direction of the wall shear, points forward (u < 0).
+A wall face counts as reversed when its adjacent cell has negative axial velocity (u < 0).
+This proxy can differ from the sign of tangential wall traction along the freestream.
 Touching faces, also across mesh patches, form one region. Lengths are in reference chords. Prints the largest regions."""
 import array, collections, json, math, os, struct, sys
 
@@ -91,7 +92,7 @@ def regions(F):
 
 
 def wing_root(grid, run):
-    """The reversed corner at the wing root of the airplane (block 1: k = 1 is the fuselage, j = 1 the wing, i runs from the lower to the upper trailing edge).
+    """The reversed corner at the wing root of the airplane (block 1, k = 1 at the fuselage, j = 1 at the wing).
     Upper side, as fractions of the local chord: length of the part wider than 0.25% on the wing and of the part higher than 0.25% on the fuselage, corner areas on both in chord squared, largest width on the wing, largest height on the fuselage, front end x/c, strongest reversed speed / U."""
     J = json.load(open(os.path.join(run, "fields.json"))); n = grid.n[0]; m = [x - 1 for x in n]
     if J["units"]["equations"] != "compressible" or grid.walls[0][:2] != [1, 1] or grid.walls[1][:2] != [1, 5]:
@@ -105,7 +106,7 @@ def wing_root(grid, run):
         k = j = 0
         while k < m[2] and U(i, 0, k) < 0: k += 1
         while j < m[1] and U(i, j, 0) < 0: j += 1
-        low = min([U(i, a, b) for b in range(k + 1) for a in range(j + 1)])
+        low = min(U(i, a, b) for b in range(min(k+1, m[2])) for a in range(min(j+1, m[1])))
         out.append((x[i], math.dist(wing((i, 0, k)), wing((i, 0, 0))) / c, math.dist(body((i, j, 0)), body((i, 0, 0))) / c, low / J["units"]["speed"]))
     first = lambda side, limit=0.0025: (max(x) - min([r[0] for r in out if r[side] > limit] or [max(x)])) / c
     area = lambda side: sum((p[side] + q[side]) / 2 * abs(p[0] - q[0]) / c for p, q in zip(out, out[1:]))

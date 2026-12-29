@@ -98,3 +98,37 @@ Here `s` is 4 bytes for single or 8 for double and `d` is 2 or 3 active flux dir
 On the 136 × 96 × 1 flat-plate grid, 13,056 physical cells occupy 70,000 padded slots. The formula gives 40,139,204 bytes, exactly the value reported by `GpuSolver::bytes()`. A capacity check retained all 637,872 coordinate bytes after empty-list assignment and zero after swap.
 
 An original and a staged-transfer build each ran with `--device gpu --precision single --max-iter 3` on that mesh. Both reached the requested iteration cap, returning status 3. The history, fields, field metadata, forces, sensor and surface files were byte-identical. With `/usr/bin/time -l` the original and staged builds reported 62.70 and 55.03 MiB maximum resident set size, and 75.97 and 74.77 MiB peak memory footprint. These short measurements check the handoff and output. They establish neither convergence nor the peak process footprint of the full CRM run.
+
+## Full aircraft measurement
+
+The [display calculation](validation.md#independent-checks-of-the-display-run) on an Apple M6 with 16 GiB of unified memory used the staged transfer, a fresh start and the standard output settings. The mesh and solver were built in a clean checkout. To reproduce the measurements, use the [display instructions](reproduce.md#check-the-full-sstm-calculation) and time the solver alone.
+
+| Quantity | Bytes | GiB |
+|---|---:|---:|
+| Metal buffers, summed allocations | 9,462,007,204 | 8.812 |
+| Estimated staged startup arrays | 9,561,559,332 | 8.905 |
+| Estimated staged output arrays | 9,673,003,876 | 9.009 |
+| Maximum resident set size, macOS | 6,370,557,952 | 5.933 |
+| Peak memory footprint, macOS | 9,699,303,872 | 9.033 |
+
+The solver reported 8,565.2 s. External timing gave 8,575.6 s including startup and mesh reading. The largest estimated array total occurs during output. The measured peak footprint exceeded that estimate by 25.1 MiB. The process counters aggregate the whole run and do not identify the time of peak usage. Resident set size and footprint measure different aspects of the same process. Adding the two would double count memory. A measured footprint on this machine also leaves system memory pressure, swap and other applications to consider when planning a new run.
+
+## Matched transfer measurements on the ONERA M6
+
+For a direct comparison, the [original build](https://github.com/5njtgrv9wn-svg/ASTRA/commit/6ace4e62507f32b7fa691dde4c486837f04a796b) and [staged build](https://github.com/5njtgrv9wn-svg/ASTRA/commit/0d0c4a0276c0663a3b62215e834563f06e9becea) used the same three 3.06° grids on the same Mac. Each run stopped at the preset limit of three iterations. The goal was to exercise initialization, iteration and export. All six returned status 3 as expected. See the [six process records and output checksums](results/transfer.csv).
+
+| Cells | Original RSS (MiB) | Staged RSS (MiB) | Original footprint (MiB) | Staged footprint (MiB) | Footprint reduction |
+|---:|---:|---:|---:|---:|---:|
+| 1,497,600 | 1,231.91 | 994.53 | 1,215.61 | 1,004.50 | 17.37% |
+| 2,573,824 | 2,060.42 | 1,658.58 | 2,046.80 | 1,667.64 | 18.52% |
+| 4,966,272 | 3,876.23 | 3,105.70 | 3,862.03 | 3,114.47 | 19.36% |
+
+On the largest wing grid the measured peak footprint fell by 747.56 MiB. On each grid the forces, fields, field description, sensors, surface and history agreed byte for byte. The status records agreed apart from commit and timing. The measurements cover one pair of runs per grid. The full aircraft run above used the staged build alone.
+
+To repeat, build both revisions in separate directories and prepare the standard levels once with `tools/grids.sh 3`. From the checkout with the prepared grids, set `exe` to the absolute path of the chosen solver, `level` to the resolution and `dest` to a new directory for this run. Repeat with the other executable, keeping the case and grid fixed.
+
+```sh
+/usr/bin/time -l "$exe" --case cases/onera_m6.json --grid "grids/onera_m6/$level" \
+  --device gpu --precision single --max-iter 3 --flux roe --limiter van_albada \
+  --sst-a1 0.31 --out "$dest"
+```

@@ -14,6 +14,6 @@ bin/test_shock: verify/test_shock.cpp
 check: check-shock
 check-shock: bin/test_shock
 	bin/test_shock build/shock_tube.csv
-bin/render: tools/render.cpp
+bin/render: tools/render.cpp core/json.h
 	@mkdir -p bin
 	$(CXX) $(CXXFLAGS) -o $@ $< -lz

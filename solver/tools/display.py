@@ -39,7 +39,7 @@ def picture(name, key, *options, green=False):
 
 
 def root_picture(runs):
-    """The wing root from behind and above, one panel for each run; red: the air at the wall moves forward"""
+    """The wing root from behind and above, one panel for each run; red indicates first-cell flow toward the nose"""
     o, tmp, W, H = [], os.path.join(S.ROOT, "solver/build/display.png"), 1500, 0
     font = 'font-family="-apple-system,Helvetica Neue,Arial,sans-serif" fill="#191919"'
     for name, run in runs:
@@ -51,7 +51,7 @@ def root_picture(runs):
         o.append('<text x="30" y="%d" font-size="28" font-weight="600" %s>%s</text><image x="30" y="%d" width="%d" height="%d" href="data:image/png;base64,%s"/>' % (H + 42, font, name, H + 58, w, h, base64.b64encode(raw).decode()))
         o += ['<text x="%d" y="%d" font-size="24" %s>%s</text>' % (x, H + y, font, s) for x, y, s in ((90, 150, "fuselage"), (1080, 560, "wing, upper side"))]
         H += 58 + h + 20
-    o.append('<rect x="30" y="%d" width="26" height="18" fill="#d91f1f"/><text x="66" y="%d" font-size="24" %s>Reversed flow: the air at the wall moves toward the nose. Seen from behind and above.</text>' % (H + 14, H + 31, font))
+    o.append('<rect x="30" y="%d" width="26" height="18" fill="#d91f1f"/><text x="66" y="%d" font-size="24" %s>Red marks flow toward the nose in the first cells off the wall. View from behind and above.</text>' % (H + 14, H + 31, font))
     with open(os.path.join(FLOW, "display_root.svg"), "w") as f:
         f.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d"><rect width="%d" height="%d" fill="#ffffff"/>' % (W, H + 50, W, H + 50) + "".join(o) + "</svg>")
 
@@ -102,7 +102,7 @@ def main():
       + fig("display_wing.svg", "Wing and body from the front quarter.")
       + "<h2>Separation at the wing root</h2><p>The flow separates in the corner between wing and fuselage, on the upper side at the trailing edge. "
         "A very thin reversed strip starts at about two thirds of the root chord, close to the shock position at the nearest station below, and opens into a small bubble at the trailing edge. Apart from the blunt trailing edge itself, no reversed flow was found on the rest of the wing's upper side.</p>"
-      + fig("display_root.svg", "The rear end of the wing root. Red marks reversed flow at the wall.")
+      + fig("display_root.svg", "The rear end of the wing root. Red marks reversed axial flow next to the wall.")
       + schemes.table(["Run", "Length on the wing", "Length on the fuselage", "Width on the wing", "Height on the fuselage", "Reversed area, both walls", "Strip starts at x/c", "Strongest reversed speed / flight speed"], root)
       + ("<p>The bubble depends strongly on the turbulence model. With the same mesh and scheme, adding QCR to SA cuts the reversed area from %s to %s. The bubble shrinks most on the wing (width %s to %s) and becomes shorter on the fuselage (%s to %s), "
          "while its height there hardly changes. Its total area is then close to the SST one, though more of it lies on the fuselage. The SST run also uses another limiter (van Albada instead of WENO3), so its difference from the SA runs is not only the model.</p>"
