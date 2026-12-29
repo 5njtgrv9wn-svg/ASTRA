@@ -1,0 +1,87 @@
+# Numerical method and load convention
+
+## Scales and time levels
+
+The physical grid spacing is $h$ and the physical time step is $\Delta t$. In lattice units they both equal one. With speed scale $c=h/\Delta t$, physical velocities divide by $c$ and densities divide by reference density $\rho_0$. The lattice sound speed is $1/\sqrt{3}$. Gauge pressure in Pa is $\rho_0 c^2(r-1)/3$ for lattice density $r$. Thus the modeled sound speed is tied to the time step. This weakly compressible formulation targets low-Mach flow and does not predict real gas acoustics or shocks.
+
+A committed state contains post-collision populations for all 19 directions and the latest pre-wall subgrid viscosity. Streaming, collision and open boundaries give a wall-free predictor. The immersed projection at the new wall position and velocity completes the physical step. Motion and load can be iterated to the external controller's tolerance using this same predictor. Repeating the projection restores the exact predictor populations on the previous support first. That allows the next trial to use a different support, marker count or ordering without advancing time.
+
+## Collision and SGS closure
+
+The direction set contains rest, six axis directions and twelve face diagonals. Their weights are $1/3$, $1/18$ and $1/36$, respectively. The post-stream populations give $r=\sum_i f_i$ and $r u=\sum_i e_i f_i$. For $Q_i=e_i e_i^\mathsf{T}-I/3$ use
+
+$$
+f_i^{eq}=w_i r\left[1+3 e_i\cdot u+\tfrac92 Q_i:(u u^\mathsf{T})\right].
+$$
+
+Let $P$ denote the deviatoric part of $\sum_i (f_i-f_i^{eq})e_i e_i^\mathsf{T}$. The regularized update is
+
+$$
+f_i^*=f_i^{eq}+\tfrac92 w_i(1-1/\tau)Q_i:P.
+$$
+
+The update uses the second-moment projection of [Latt and Chopard](https://arxiv.org/abs/physics/0506157). This implementation fully relaxes the trace at each collision, providing bulk damping independently of the shear relaxation. Higher kinetic moments are discarded. This introduces numerical dissipation, especially at short wavelengths.
+
+For the grid-filtered [Smagorinsky model in lattice Boltzmann form](https://arxiv.org/abs/comp-gas/9401004), use filter width $h$ and $\nu_t=(C_s h)^2|S|$ in physical units. In lattice units $|S|=3\sqrt{2P:P}/(2r\tau)$. With $\tau_0=1/2+3\nu\Delta t/h^2$, solving the scalar quadratic gives
+
+$$
+\tau=\tfrac12\left(\tau_0+\sqrt{\tau_0^2+18C_s^2\sqrt{2P:P}/r}\right),
+\qquad
+\nu_t=\frac{h^2}{3\Delta t}(\tau-\tau_0).
+$$
+
+Here $C_s$ is the input `cs`. The code derives local viscosity from the instantaneous stress. At `cs=0` the calculation retains molecular viscosity and the scheme's own numerical dissipation. There is no dynamic coefficient, wall damping function or wall stress model.
+
+Open x boundaries use [non-equilibrium extrapolation](https://doi.org/10.1088/1009-1963/11/4/310) applied to the post-collision state of the immediate interior neighbour. The inlet takes its density and imposes the velocity command. The outlet takes its velocity and sets $r=1$. The untreated transverse directions are periodic. Open boundaries may reflect waves, particularly near a moving structure or when vortices intersect the exit. The inlet command at step $k$ with ramp length $N>0$ is
+
+$$
+U(k)=\frac{1-\cos(\pi \min(k/N,1))}{2}
+\bigl(U_\infty+\hat z\, A\sin(2\pi f k\Delta t)\bigr).
+$$
+
+With no ramp the multiplier is one. The gust term becomes zero after the requested number of whole cycles. Cases with no cutoff keep the sinusoid active. Use a positive frequency below the sampling Nyquist limit and verify temporal resolution separately.
+
+### Channel boundaries
+
+The optional plane channel has width periodic in y, height $H=n_z h$, and fixed walls at $z_0-h/2$ and $z_0+(n_z-1/2)h$. At interior x planes, any link that would stream through either z wall is reflected halfway. For a missing incoming population $i$ at site $x$, use the old post-collision $f_{\bar i}^{*}(x)$, where $e_{\bar i}=-e_i$. This reverses every component of the discrete velocity, including tangential components of diagonal links. The inlet and outlet planes use the same non-equilibrium reconstruction as open flow, including corner sites.
+
+For $\eta_k=(k+1/2)/n_z$ the channel inlet x speed is $6U_m\eta_k(1-\eta_k)$ times the ramp factor. $U_m$ is the exact cross-sectional mean of the continuous parabola. Its arithmetic mean over sites is $U_m(1+1/(2n_z^2))$ before ramping. No discrete flux rescaling is applied. Both transverse inlet components are zero. Fixed walls and a pressure outlet do not enforce incompressibility. Check pressure gradients, density variation and domain sensitivity for each case.
+
+## Immersed projection
+
+The method combines regularized spreading and interpolation following [Uhlmann](https://arxiv.org/abs/1809.08170) with repeated forcing as in [Breugem](https://doi.org/10.1016/j.jcp.2012.02.026). The row scaling and split collision/projection here are specific to this implementation.
+
+For a marker displacement $s\in[-0.5,0.5]$ from the nearest site along one axis, the [Roma, Peskin and Berger kernel](https://doi.org/10.1006/jcph.1999.6293) has centre weight $(1+\sqrt{1-3s^2})/3$ and neighbouring weights $(1-w_0\pm s)/2$. The tensor product gives the interpolation matrix $J$ with 27 entries per marker. Its rows have unit sum and reproduce linear position before periodic wrapping. Impulses spread with $J^\mathsf{T}$. This preserves total impulse and, for unwrapped supports, angular impulse. Work is consistent since $u^\mathsf{T}J^\mathsf{T}I=(Ju)^\mathsf{T}I$.
+
+Let $a$ be the vector of positive marker areas divided by $h^2$, $R$ the diagonal matrix of predictor density and $b$ the wall velocity. In lattice units, each pass starts from the current fluid velocity $u$ and applies
+
+$$
+M=JR^{-1}J^\mathsf{T},\qquad
+\delta I=\operatorname{diag}\!\left(\frac{a}{Ma}\right)(b-Ju),\qquad
+u\leftarrow u+R^{-1}J^\mathsf{T}\delta I.
+$$
+
+Division is componentwise. $Ma$ is formed through spreading then gathering, with no dense system. The scaling accounts for local overlap. It removes a uniform slip exactly in one pass on a translationally invariant plane. Correlated marker constraints can converge slowly. Overlapping opposite faces, insufficiently sampled surfaces and large imposed velocity gradients require resolution checks. Measure residual wall slip separately from the external FSI residual.
+
+To see the energy sign, let $D=\operatorname{diag}(a/(Ma))$. For a scalar marker vector $v$ the symmetry and nonnegative entries of $M$ imply
+
+$$
+v^\mathsf{T}(D^{-1}-M)v
+=\tfrac12\sum_{ij}M_{ij}a_i a_j(v_i/a_i-v_j/a_j)^2\geq 0.
+$$
+
+Apply this identity to each spatial component of $\delta I$. In one correction pass the combined fluid kinetic energy change and reaction work at the proposed wall velocity is $-\delta I^\mathsf{T}(D^{-1}-M/2)\delta I\leq 0$. This statement concerns the projection alone. The complete fluid step also includes collision, transport and any open boundaries.
+
+The projected populations receive the difference of equilibria at the new and predictor velocities with density held fixed. This leaves the retained non-equilibrium stress unchanged and transfers the projected impulse to the next streaming step. The physical reaction on marker $j$ is
+
+$$
+F_j=-\rho_0\frac{h^4}{\Delta t^2}\sum_{\rm passes}\delta I_j.
+$$
+
+This sign is **fluid acting on solid**. The force includes pressure and viscous effects together and has units N. The projection's work diagnostic uses the supplied endpoint velocity, $\Delta t\sum_j F_j\cdot b_j$ with physical velocities. The fluid diagnostic measures the change of kinetic energy in touched sites caused only by this correction. The wall projection is dissipative. Its kinetic energy change and endpoint work need not cancel. Time integration of the structural work needs its own consistent quadrature.
+
+A closed immersed body still contains numerical fluid. For a solid accelerating with enclosed co-moving fluid, a leading approximation moves the enclosed inertia to the mass matrix by using effective density $\rho_s-\rho_0$ and keeping dry stiffness. The controller must decide whether that approximation applies and how to treat damping. In general the correction involves the time derivative of interior fluid momentum. The library returns the raw reaction and makes no automatic volume correction. A thin separating wall in one continuous lattice is also subject to finite slip and possible leakage. Independent interior and exterior domains require separate fluid states and a controller that applies each load exactly once.
+
+## Failure limits and interpretation
+
+The input guard bounds peak inlet speed to 0.1 lattice units. The live state guard requires $0.5<r<1.5$, $|u|<0.2$ in lattice units and $P:P<1$ on collision. These are numerical failure limits. They are deliberately wider than the range usually appropriate for a low-Mach study. Use pressure and force histories, density departures, local Mach, SGS viscosity, flow resolution, boundary distances, slip and conservation checks to establish a useful range. Repeat with spatial and temporal refinement. Grid adequacy for a particular wing or flutter speed cannot be inferred from a single coarse simulation.

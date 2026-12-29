@@ -1,0 +1,96 @@
+// ASTRA LES. All velocities, moments, lengths and times inside this file are in lattice units.
+// The stored unknowns are post-collision populations. Each cell pulls from its neighbours.
+#pragma once
+
+#include "../solver/physics/types.h"
+#include <cstddef>
+
+namespace les {
+using V = Vec3<double>;
+using Index = std::ptrdiff_t;
+constexpr int Q = 19;
+constexpr int fields = Q + 1;  // last plane stores pre-projection SGS kinematic viscosity
+constexpr int dir[Q][3] = {
+    {0,0,0}, {1,0,0}, {-1,0,0}, {0,1,0}, {0,-1,0}, {0,0,1}, {0,0,-1},
+    {1,1,0}, {-1,-1,0}, {1,-1,0}, {-1,1,0}, {1,0,1}, {-1,0,-1},
+    {1,0,-1}, {-1,0,1}, {0,1,1}, {0,-1,-1}, {0,1,-1}, {0,-1,1}};
+inline V operator+(V a, V b) { return {a.x+b.x, a.y+b.y, a.z+b.z}; }
+inline V operator-(V a, V b) { return {a.x-b.x, a.y-b.y, a.z-b.z}; }
+inline V operator*(V a, double s) { return {a.x*s, a.y*s, a.z*s}; }
+inline double norm2(V a) { return a.x*a.x + a.y*a.y + a.z*a.z; }
+inline double speed_limit2() { return 0.2*0.2; }
+inline bool valid(double r, V u) {
+  return r > 0.5 && r < 1.5 && norm2(u) < speed_limit2();
+}
+
+inline double equilibrium(int k, double r, V u) {
+  const double w = k == 0 ? 1./3 : k <= 6 ? 1./18 : 1./36;
+  const double e = dir[k][0]*u.x + dir[k][1]*u.y + dir[k][2]*u.z;
+  return w*r*(1. + e*(3. + 4.5*e) - 1.5*norm2(u));
+}
+
+struct Macro { double rho; V u; };
+inline Macro macro(const double* f, Index n, Index i) {
+  double r = f[i];
+  V m{};
+  for (int k=1; k<Q; k+=2) {
+    const double a = f[k*n+i], b = f[(k+1)*n+i], d = a-b;
+    r += a+b;
+    m = m + V{d*dir[k][0], d*dir[k][1], d*dir[k][2]};
+  }
+  return {r, m*(1./r)};
+}
+
+// Second-order regularized D3Q19. Projection retains the shear part of the second
+// non-equilibrium moment. The trace relaxes at rate 1 to damp dilatational waves.
+// Both equilibria and retained stresses are evaluated together, in opposite pairs.
+struct Incoming { const double* p[Q]; };
+inline unsigned collide(const Incoming& a, double* out, Index n, int i, int zm, int zp,
+                        double tau0, double cs2) {
+  const auto& p = a.p;
+  const double x = p[1][i]+p[2][i], y = p[3][i]+p[4][i], z = p[5][zm]+p[6][zp];
+  const double xy = p[7][i]+p[8][i], yx = p[9][i]+p[10][i];
+  const double xz = p[11][zm]+p[12][zp], zx = p[13][zp]+p[14][zm];
+  const double yz = p[15][zm]+p[16][zp], zy = p[17][zp]+p[18][zm];
+  const double dxy = p[7][i]-p[8][i], dyx = p[9][i]-p[10][i];
+  const double dxz = p[11][zm]-p[12][zp], dzx = p[13][zp]-p[14][zm];
+  const double dyz = p[15][zm]-p[16][zp], dzy = p[17][zp]-p[18][zm];
+  const double plane_xy = xy+yx, plane_xz = xz+zx, plane_yz = yz+zy;
+  const double r = (p[0][i]+x)+(y+z)+(plane_xy+plane_xz)+plane_yz, inv = 1./r;
+  const double mx = p[1][i]-p[2][i]+(dxy+dyx)+(dxz+dzx);
+  const double my = p[3][i]-p[4][i]+(dxy-dyx)+(dyz+dzy);
+  const double mz = p[5][zm]-p[6][zp]+(dxz-dzx)+(dyz-dzy);
+  const double u = mx*inv, v = my*inv, w = mz*inv;
+  const double x2 = x+plane_xy+plane_xz-mx*u;
+  const double y2 = y+plane_xy+plane_yz-my*v;
+  const double z2 = z+plane_xz+plane_yz-mz*w;
+  const double isotropic = (x2+y2+z2)/3;
+  const double ax = x2-isotropic, ay = y2-isotropic, az = z2-isotropic;
+  const double bxy = xy-yx-mx*v, bxz = xz-zx-mx*w, byz = yz-zy-my*w;
+  const double s2 = ax*ax + ay*ay + az*az + 2*(bxy*bxy + bxz*bxz + byz*byz);
+  // |S| = sqrt(2 Pi':Pi')/(2 rho c_sound^2 tau), tau = tau0 + 3 Cs^2 |S|.
+  const double tau = cs2 == 0. ? tau0 :
+      0.5*(tau0 + std::sqrt(tau0*tau0 + 18*cs2*inv*std::sqrt(2*s2)));
+  out[Q*n+i] = (tau-tau0)/3;
+  const double keep = 1. - 1./tau;
+  const double base = r - 1.5*(mx*u + my*v + mz*w);
+  const double sx = 4.5*(mx*u+keep*ax), sy = 4.5*(my*v+keep*ay), sz = 4.5*(mz*w+keep*az);
+  const double txy = 9*(mx*v+keep*bxy), txz = 9*(mx*w+keep*bxz), tyz = 9*(my*w+keep*byz);
+  const double px = 3*mx, py = 3*my, pz = 3*mz;
+  out[i] = base/3;
+  auto pair = [&](int q, double even, double odd, double weight) {
+    out[q*n+i] = (even+odd)*weight;
+    out[(q+1)*n+i] = (even-odd)*weight;
+  };
+  pair(1, base+sx, px, 1./18);
+  pair(3, base+sy, py, 1./18);
+  pair(5, base+sz, pz, 1./18);
+  pair(7, base+sx+sy+txy, px+py, 1./36);
+  pair(9, base+sx+sy-txy, px-py, 1./36);
+  pair(11, base+sx+sz+txz, px+pz, 1./36);
+  pair(13, base+sx+sz-txz, px-pz, 1./36);
+  pair(15, base+sy+sz+tyz, py+pz, 1./36);
+  pair(17, base+sy+sz-tyz, py-pz, 1./36);
+  return !valid(r, {u,v,w}) || !(s2 < 1.);
+}
+}  // namespace les

@@ -1,5 +1,5 @@
 # macOS, Apple Silicon. No Python packages needed by the standard path.
-.PHONY: all check check-full sample clean
+.PHONY: all check check-full sample clean les check-les
 all:
 	$(MAKE) -C mesh
 	$(MAKE) -C solver all bin/render
@@ -23,6 +23,11 @@ check-full:
 	python3 tools/fetch_data.py all
 	$(MAKE) check
 	$(MAKE) -C solver check-mms-full
+les:
+	$(MAKE) -C les
+check-les:
+	$(MAKE) -C les check
 clean:
 	$(MAKE) -C mesh clean
 	$(MAKE) -C solver clean
+	$(MAKE) -C les clean

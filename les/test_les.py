@@ -1,0 +1,408 @@
+"""Cheap regression and continuum checks. The turbulence and wake studies are separate."""
+import copy
+import itertools
+import math
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+import numpy as np
+
+from analytic import channel, shear_wave, sheet
+from astra_les import Flow
+from cylinder import analyze
+
+
+# Independent NumPy formulation with a generated velocity set, full stress tensors,
+# equilibrium subtraction and periodic rolls. No use of the native direction order.
+C = np.array([v for v in itertools.product((-1, 0, 1), repeat=3) if sum(map(abs, v)) < 3])
+W = np.array([1./3, 1./18, 1./36])[np.abs(C).sum(axis=1)]
+H = np.einsum("ki,kj->kij", C, C)-np.eye(3)/3
+
+
+def equilibrium(r, u):
+    cu = u @ C.T
+    return W*r[..., None]*(1.+3*cu+4.5*cu**2-1.5*(u*u).sum(axis=-1, keepdims=True))
+
+
+def reference_step(f, nu, cs, inlet, walls=False):
+    incoming = np.stack([np.roll(f[..., k], c, (0, 1, 2)) for k, c in enumerate(C)], axis=-1)
+    if walls:
+        for k, c in enumerate(C):
+            if not c[2]:
+                continue
+            z = 0 if c[2] > 0 else -1
+            opposite = np.flatnonzero(np.all(C == -c, axis=1)).item()
+            incoming[:, :, z, k] = f[:, :, z, opposite]
+    r = incoming.sum(axis=-1)
+    u = (incoming @ C)/r[..., None]
+    eq = equilibrium(r, u)
+    stress = np.einsum("...q,qi,qj->...ij", incoming-eq, C, C)
+    stress -= np.trace(stress, axis1=-2, axis2=-1)[..., None, None]*np.eye(3)/3
+    magnitude = np.sqrt(2*(stress**2).sum(axis=(-2, -1)))
+    tau0 = 0.5+3*nu
+    # A fixed point here also checks the quadratic formula in the C++ kernel.
+    tau = tau0
+    for _ in range(14):
+        sgs = cs**2*magnitude*1.5/(r*tau)
+        tau = tau0+3*sgs
+    corr = np.einsum("...ij,qij->...q", stress, H)
+    result = eq + 4.5*W*corr*(1.-1./tau[..., None])
+    if inlet is not None:
+        result[0] = result[1]-eq[1]+equilibrium(r[1], inlet)
+        result[-1] = result[-2]-eq[-2]+equilibrium(np.ones_like(r[-2]), u[-2])
+        sgs[0] = sgs[1]
+        sgs[-1] = sgs[-2]
+    return result, sgs
+
+
+def config(**changes):
+    # Non-unit conversions detect swapped dx/dt, density or area factors.
+    args = dict(shape=(11, 8, 9), dx=.06, dt=.003, rho=3.7, nu=.005,
+                velocity=(.7, .03, -.02), origin=(-.3, -.1, .012), boundary="open")
+    args.update(changes)
+    return args
+
+
+def markers(flow):
+    x = np.array([[3.6, 2.8, 2.0], [4.2, 3.7, 2.1],
+                  [4.4, 4.8, 3.6], [5.8, 4.2, 5.5]])*flow.dx + flow.origin
+    u = np.array([[.2, 0., .1], [.3, -.03, .07], [.5, -.1, .1], [-.13, .01, .22]])
+    a = np.array([.2, .8, .6, .9])*flow.dx**2
+    return x, u, a
+
+
+class FluidTests(unittest.TestCase):
+    def test_free_stream(self):
+        for boundary in ("open", "periodic"):
+            with self.subTest(boundary=boundary), Flow(**config(boundary=boundary)) as flow:
+                for _ in range(20):
+                    self.assertEqual(flow.trial().shape, (0, 3))
+                    flow.commit()
+                fields = flow.fields()
+                self.assertLess(abs(fields["velocity"]-flow.config.velocity).max(), 2.e-12)
+                self.assertLess(abs(fields["density"]-flow.rho).max(), 2.e-12)
+                self.assertLess(abs(fields["pressure"]).max(), 1.e-10)
+                self.assertLess(abs(fields["nu_sgs"]).max(), 1.e-13)
+
+    def test_lattice_against_tensor_formula(self):
+        rng = np.random.default_rng(637)
+        for boundary, cs in itertools.product(("periodic", "open"), (0., .16)):
+            with self.subTest(boundary=boundary, cs=cs), Flow(**config(
+                    boundary=boundary, cs=cs, threads=2)) as flow:
+                u = rng.uniform(-.015, .015, flow.shape+(3,))
+                r = rng.uniform(.998, 1.002, flow.shape)
+                scale = flow.dx/flow.dt
+                flow.initialize(u*scale, r*flow.rho)
+                f = equilibrium(r, u)
+                inlet = np.array(flow.config.velocity)/scale if boundary == "open" else None
+                for _ in range(3):
+                    f, sgs = reference_step(f, flow.nu/(scale*flow.dx), cs, inlet)
+                    flow.trial()
+                    flow.commit()
+                    fields = flow.fields()
+                    density = f.sum(axis=-1)
+                    np.testing.assert_allclose(fields["density"], flow.rho*density, atol=3e-14, rtol=1e-13)
+                    np.testing.assert_allclose(fields["velocity"], scale*(f @ C)/density[..., None],
+                                               atol=8e-14, rtol=3e-13)
+                    np.testing.assert_allclose(fields["pressure"], (density-1)*flow.rho*scale**2/3,
+                                               atol=2e-12, rtol=1e-12)
+                    np.testing.assert_allclose(fields["nu_sgs"], sgs*scale*flow.dx,
+                                               atol=3e-15, rtol=1e-12)
+                    if cs:
+                        self.assertGreater(fields["nu_sgs"].mean(), 1.e-6)
+                    else:
+                        self.assertEqual(np.max(np.abs(fields["nu_sgs"])), 0.)
+
+    def test_ramp_gust_cutoff_and_restart(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory)/"restart.state"
+            with Flow(**config(ramp_steps=4, gust_amplitude=.14,
+                               gust_frequency=1./(.003*8), gust_cycles=1)) as flow:
+                np.testing.assert_allclose(flow.fields()["velocity"], 0., atol=1.e-15)
+                for step in range(1, 11):
+                    ramp = .5*(1.-math.cos(math.pi*step/4)) if step<4 else 1.
+                    gust = .14*math.sin(2*math.pi*step/8) if step<8 else 0.
+                    expected = np.array([.7, .03, -.02+gust])*ramp
+                    flow.trial()
+                    np.testing.assert_allclose(flow.diagnostics()["inlet_velocity"], expected, atol=1.e-14)
+                    self.assertEqual(flow.step, step-1)
+                    flow.commit()
+                    self.assertLess(np.abs(flow.fields()["velocity"][0]-expected).max(), 2.e-14)
+                    if step == 3:
+                        flow.save(path)
+                with Flow.load(path) as replay:
+                    while replay.step < flow.step:
+                        replay.trial()
+                        replay.commit()
+                    np.testing.assert_array_equal(flow.fields()["velocity"], replay.fields()["velocity"])
+                    self.assertEqual(replay.diagnostics()["gust_z"], 0.)
+
+    def test_channel_reflections_and_profile(self):
+        # A spatially varying field exercises diagonal links and the outlet
+        # corners independently of the straight-channel solution.
+        rng = np.random.default_rng(821)
+        with Flow(**config(boundary="channel", velocity=(.7, 0., 0.), ramp_steps=3)) as flow:
+            velocity = rng.uniform(-.01, .01, flow.shape+(3,))
+            density = rng.uniform(.999, 1.001, flow.shape)
+            scale = flow.dx/flow.dt
+            flow.initialize(velocity*scale, density*flow.rho)
+            f = equilibrium(density, velocity)
+            eta = (np.arange(flow.shape[2])+.5)/flow.shape[2]
+            for step in range(1, 5):
+                mean = .7*(.5-.5*math.cos(math.pi*min(1., step/3)))
+                inlet = np.zeros((flow.shape[2], 3))
+                inlet[:, 0] = (6*mean/scale)*eta*(1.-eta)
+                f, _ = reference_step(f, flow.nu/(scale*flow.dx), .16, inlet, walls=True)
+                flow.trial()
+                flow.commit()
+                fields = flow.fields()
+                r = f.sum(axis=-1)
+                np.testing.assert_allclose(fields["velocity"], scale*(f @ C)/r[..., None],
+                                           atol=8e-14, rtol=3e-13)
+                np.testing.assert_allclose(fields["density"], flow.rho*r, atol=8e-14, rtol=3e-13)
+                np.testing.assert_allclose(fields["pressure"][-1], 0., atol=2e-12)
+                np.testing.assert_allclose(flow.inlet_velocity, (mean, 0., 0.), atol=1.e-14)
+
+    def test_channel_guard_and_restart(self):
+        for options in (dict(velocity=(.5, .1, 0.)), dict(velocity=(1.4, 0., 0.)),
+                        dict(velocity=(.5, 0., 0.), gust_frequency=1., gust_amplitude=.2)):
+            with self.assertRaises(ValueError):
+                Flow(**config(boundary="channel", **options))
+        with TemporaryDirectory() as directory, Flow(**config(
+                boundary="channel", velocity=(.5, 0., 0.))) as flow:
+            nz = flow.shape[2]
+            eta = (np.arange(nz)+.5)/nz
+            np.testing.assert_allclose(flow.fields()["velocity"][0, 0, :, 0],
+                                       3.*eta*(1.-eta), atol=1.e-14)
+            x, u, a = markers(flow)
+            original = flow.trial(x, u, a)
+            for z in (-1., .45, nz-1.45, nz+3.):
+                bad = x.copy()
+                bad[-1, 2] = flow.origin[2]+z*flow.dx
+                with self.assertRaisesRegex(RuntimeError, "channel wall"):
+                    flow.trial(bad, u, a)
+                with self.assertRaises(RuntimeError):
+                    flow.commit()
+                np.testing.assert_array_equal(flow.trial(x, u, a), original)
+            flow.commit()
+            path = Path(directory)/"channel"
+            flow.save(path)
+            with Flow.load(path) as replay:
+                self.assertEqual(replay.config.boundary, "channel")
+                np.testing.assert_array_equal(flow.trial(x, u, a), replay.trial(x, u, a))
+
+    def test_poiseuille_channel(self):
+        coarse, fine = channel(12), channel(24)
+        for row in (coarse, fine):
+            self.assertLess(row["velocity_change_40_to_60"], 1.e-5)
+            self.assertLess(row["slope_change_40_to_60"], 1.e-5)
+        for key in ("velocity_relative_l2", "slope_relative_error"):
+            self.assertLess(fine[key], .01)
+            self.assertLess(fine[key], .65*coarse[key])
+
+    def test_probes_read_only_committed_sites(self):
+        with Flow(**config()) as flow:
+            x, u, a = markers(flow)
+            for _ in range(4):
+                flow.trial(x, u, a)
+                flow.commit()
+            fields = flow.fields()
+            # Non-contiguous input, both end planes and a repeated site.
+            ijk = np.array([[0, 0, 0], [4, 3, 2], [10, 7, 8], [4, 3, 2]], dtype=np.int32)[::-1]
+            flow.trial(x, -u, a)
+            expected = {key: value[tuple(ijk.T)] for key, value in fields.items()}
+            for ids in (ijk, ijk.tolist(), ijk.astype(np.uint64)):
+                probes = flow.probes(ids)
+                self.assertEqual(probes.keys(), fields.keys())
+                for key, value in probes.items():
+                    self.assertEqual(value.shape, expected[key].shape)
+                    np.testing.assert_allclose(value, expected[key], rtol=1e-13, atol=2e-12)
+            empty = flow.probes(np.empty((0, 3), dtype=int))
+            self.assertEqual(empty["velocity"].shape, (0, 3))
+            self.assertEqual(empty["pressure"].shape, (0,))
+            flow.commit()
+            self.assertFalse(np.array_equal(expected["velocity"], flow.probes(ijk)["velocity"]))
+
+    def test_probe_bounds(self):
+        with Flow(**config(boundary="periodic")) as flow:
+            for bad in ([[0., 0., 0.]], [0, 0, 0], [[0, 0]], [[True, False, False]]):
+                with self.assertRaises(ValueError):
+                    flow.probes(bad)
+            with self.assertRaises(IndexError):
+                flow.probes(np.array([[2**64-1, 0, 0]], dtype=np.uint64))
+            for axis, size in enumerate(flow.shape):
+                for coordinate in (-1, size, 2**35):
+                    bad = np.zeros((2, 3), dtype=int)
+                    bad[1, axis] = coordinate
+                    with self.assertRaises(IndexError):
+                        flow.probes(bad)
+
+    def test_impulse_torque_and_power(self):
+        with Flow(**config(velocity=(0., 0., 0.), boundary="periodic")) as flow:
+            x, wall, area = markers(flow)
+            reaction = flow.trial(x, wall, area)
+            flow.commit()
+            fields = flow.fields()
+            grid = np.moveaxis(np.indices(flow.shape), 0, -1)*flow.dx + flow.origin
+            momentum = fields["density"][..., None]*fields["velocity"]*flow.dx**3
+            np.testing.assert_allclose(momentum.sum(axis=(0, 1, 2)), -reaction.sum(axis=0)*flow.dt,
+                                       rtol=1e-12, atol=2e-16)
+            np.testing.assert_allclose(np.cross(grid, momentum).sum(axis=(0, 1, 2)),
+                                       -np.cross(x, reaction).sum(axis=0)*flow.dt, atol=2.e-16)
+            np.testing.assert_allclose(fields["density"], flow.rho, rtol=1e-14)
+            d = flow.diagnostics()
+            fluid_ke = .5*np.sum(momentum*fields["velocity"])
+            self.assertAlmostEqual(d["ib_fluid_energy_change"], fluid_ke, delta=1.e-15)
+            self.assertAlmostEqual(d["ib_body_work"], np.sum(wall*reaction)*flow.dt, delta=1.e-15)
+            self.assertLess(d["ib_body_work"]+fluid_ke, 0.)
+            self.assertLess(d["slip_rms"], d["slip_initial_rms"])
+
+    def test_coincident_quadrature_split_and_periodicity(self):
+        with Flow(**config(boundary="periodic")) as flow:
+            x, u, a = markers(flow)
+            expected = flow.trial(x, u, a)
+            split = flow.trial(np.vstack((x, x)), np.vstack((u, u)), np.r_[.25*a, .75*a])
+            np.testing.assert_allclose(split, np.vstack((.25*expected, .75*expected)), atol=1e-13)
+            wrapped = flow.trial(x+flow.dx*np.array(flow.shape), u, a)
+            np.testing.assert_allclose(wrapped, expected, atol=1e-13)
+
+    def test_periodic_mass_and_momentum_over_moving_steps(self):
+        with Flow(**config(boundary="periodic")) as flow:
+            rng = np.random.default_rng(31)
+            density = flow.rho*rng.uniform(.998, 1.002, flow.shape)
+            velocity = rng.uniform(-.08, .08, flow.shape+(3,))
+            flow.initialize(velocity, density)
+            def momentum(r, v):
+                return np.einsum("ijk,ijkl->l", r, v)*flow.dx**3
+
+            initial = momentum(density, velocity)
+            body_impulse = np.zeros(3)
+            x, u, a = markers(flow)
+            # Exercise a support crossing a periodic seam. A global unwrapped
+            # angular momentum balance would also need the periodic flux.
+            x[:, 2] += 6.5*flow.dx
+            for _ in range(16):
+                x = x+flow.dt*u
+                flow.trial(x, -u, a)
+                body_impulse += flow.dt*flow.trial(x, u, a).sum(axis=0)
+                flow.commit()
+                f = flow.fields()
+                self.assertAlmostEqual(f["density"].sum()/density.sum(), 1., delta=8.e-14)
+                balance = momentum(f["density"], f["velocity"])+body_impulse
+                np.testing.assert_allclose(balance, initial, rtol=2.e-12, atol=5.e-15)
+
+    def test_fixed_span_reduction(self):
+        results = []
+        for span in (1, 4):
+            with Flow(**config(shape=(12, span, 10), velocity=(.7, 0., 0.))) as flow:
+                x, u, a = markers(flow)
+                x[:, 1] = flow.origin[1]+.6*flow.dx
+                x = np.vstack([x + (0., i*flow.dx, 0.) for i in range(span)])
+                for _ in range(8):
+                    force = flow.trial(x, np.zeros_like(x), np.tile(a, span))
+                    flow.commit()
+                results.append((force.sum(axis=0)/span, flow.fields()["velocity"][:, 0]))
+        for a, b in zip(*results):
+            np.testing.assert_allclose(a, b, rtol=2.e-12, atol=1.e-13)
+
+    def test_repeat_rollback_and_checkpoint(self):
+        with Flow(**config()) as flow, TemporaryDirectory() as directory:
+            x, u, a = markers(flow)
+            for _ in range(4):
+                flow.trial(x, u, a)
+                flow.commit()
+            initial = flow.fields()
+            initial_info = flow.diagnostics()
+            force = flow.trial(x, u, a)
+            flow.trial(x+flow.dx*.25, u*1.6, a)
+            flow.trial()
+            np.testing.assert_array_equal(flow.trial(x, u, a), force)
+            for name, value in flow.fields().items():
+                np.testing.assert_array_equal(initial[name], value)
+            path = Path(directory)/"state"
+            flow.save(path)
+            flow.rollback()
+            self.assertEqual(flow.diagnostics(), initial_info)
+            with self.assertRaises(RuntimeError):
+                flow.commit()
+            with Flow.load(path, threads=2) as replay:
+                self.assertEqual(replay.diagnostics(), initial_info)
+                self.assertEqual(flow.time, replay.time)
+                for _ in range(5):
+                    np.testing.assert_array_equal(flow.trial(x, u, a), replay.trial(x, u, a))
+                    flow.commit()
+                    replay.commit()
+                for name, value in flow.fields().items():
+                    np.testing.assert_array_equal(replay.fields()[name], value)
+
+    def test_failed_trial_discards_candidate(self):
+        with Flow(**config()) as flow:
+            x, u, a = markers(flow)
+            expected = flow.trial(x, u, a)
+            bad = x.copy()
+            bad[-1, 0] = flow.origin[0]
+            for args in [(bad, u, a), (x, u, -a), (x, u*100, a),
+                         (x, u, a*np.nan), (x, u[:2], a), (x, None, a), (x, u, a[:, None])]:
+                with self.assertRaises((RuntimeError, ValueError)):
+                    flow.trial(*args)
+                with self.assertRaises(RuntimeError):
+                    flow.commit()
+                self.assertEqual(flow.step, 0)
+                np.testing.assert_array_equal(flow.trial(x, u, a), expected)
+            flow.commit()
+            with self.assertRaises(RuntimeError):
+                flow.initialize(np.zeros(flow.shape+(3,)))
+            with self.assertRaises(RuntimeError):
+                flow.commit()
+
+    def test_configuration_and_lifetime(self):
+        for bad in [dict(shape=(3, 8, 8)), dict(shape=(11, 0, 4)), dict(nu=0), dict(dt=-1),
+                    dict(cs=float("nan")), dict(origin=(0., 0., np.inf)), dict(threads=0),
+                    dict(ib_iterations=0), dict(velocity=(3., 0., 0.)), dict(boundary="wall"),
+                    dict(gust_frequency=1., gust_amplitude=2.),
+                    dict(gust_frequency=200., gust_amplitude=.2), dict(gust_amplitude=.2),
+                    dict(boundary="periodic", ramp_steps=2), dict(gust_cycles=-1)]:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                Flow(**config(**bad))
+        with Flow(**config()) as flow:
+            with self.assertRaises(TypeError):
+                copy.copy(flow)
+            with self.assertRaises(RuntimeError):
+                flow.initialize(np.full(flow.shape+(3,), np.nan))
+        flow.close()
+        with self.assertRaises(RuntimeError):
+            flow.trial()
+
+    def test_oblique_wave_decay(self):
+        coarse, fine = (shear_wave(n) for n in (16, 32))
+        self.assertLess(fine["velocity_relative_l2"], .03)
+        self.assertLess(fine["velocity_relative_l2"], .5*coarse["velocity_relative_l2"])
+
+    def test_oscillating_sheet(self):
+        # Four sites across the Stokes depth (n=24) leave >20% error even
+        # with roundoff-level marker slip. The comparison needs refinement.
+        coarse, middle, fine = (sheet(n) for n in (12, 24, 48))
+        for row in (coarse, middle, fine):
+            self.assertLess(row["slip_max_m_s"], 1e-10)
+        for key in ("velocity_relative_l2", "force_relative_error"):
+            self.assertLess(fine[key], .15)
+            self.assertLess(middle[key], .7*coarse[key])
+            self.assertLess(fine[key], .7*middle[key])
+
+    def test_wake_statistics(self):
+        t = np.linspace(0., 40., 4001)
+        cl = .7*np.sin(.4*np.pi*t+.2)
+        drag = 1.4+.02*np.cos(.8*np.pi*t)
+        wake = analyze(t, drag, cl)
+        self.assertTrue(wake["settled"])
+        self.assertEqual(wake["complete_cycles"], 7)
+        self.assertAlmostEqual(wake["cd_mean"], 1.4)
+        self.assertAlmostEqual(wake["cl_rms"], .7/math.sqrt(2.))
+        self.assertAlmostEqual(wake["st"], .2)
+        self.assertFalse(analyze(t, drag, np.zeros_like(t))["settled"])
+        self.assertFalse(analyze(t, drag, cl*(.1+t))["settled"])
+
+
+if __name__ == "__main__":
+    unittest.main()
