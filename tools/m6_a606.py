@@ -7,7 +7,6 @@ read-only plan. Only --run launches the solver. See docs/m6_a606.md for definiti
 import argparse
 import bisect
 import csv
-import hashlib
 import json
 import math
 from pathlib import Path
@@ -18,8 +17,10 @@ import sys
 from xml.sax.saxutils import escape
 if __package__:
     from .m6_shear import shear_metrics
+    from .steady import check, digest, residual_audit
 else:
     from m6_shear import shear_metrics
+    from steady import check, digest, residual_audit
 
 NAME = "onera_m6_a606"
 SOURCE = "data/onera_m6/cp_experiment_a606.csv"
@@ -28,11 +29,6 @@ SIDES = ("upper", "lower")
 AREA, MAC, SPAN = 1.15315084119231, .801672958512342, 1.47601797621980
 CELLS = {"coarse": 1497600, "medium": 2573824, "fine": 4966272}
 RATES = {"coarse": (.231, .316), "medium": (.489, .520), "fine": (.812, .867)}
-
-
-def check(test, message):
-    if not test:
-        raise ValueError(message)
 
 
 def read(path):
@@ -82,14 +78,6 @@ def invoke(root, *args):
     subprocess.run(cmd, cwd=root, check=True)
 
 
-def digest(path):
-    h = hashlib.sha256()
-    with path.open('rb') as stream:
-        for part in iter(lambda: stream.read(1024*1024), b''):
-            h.update(part)
-    return h.hexdigest()
-
-
 def input_hashes(root, work, grid):
     files = {p:grid/p for p in ('grid.nmf','grid.x','grid.json')}
     files['case'] = work/(NAME+'.json')
@@ -103,6 +91,30 @@ def output_hashes(folder):
                                           'fields.json','fields.bin','sensor.bin')}
 
 
+def restart_record(opts,level,grid,info):
+    """Accept only an intact, stalled first leg with the same build, settings and grid."""
+    base = opts.continue_from
+    run = base/"runs"/level
+    prior = read(base/"logs"/(level+".json"))
+    check(base!=opts.work and "restart" not in prior and prior["returncode"]==3,
+          "use a separate work folder and a stalled first leg")
+    check(input_hashes(opts.root,base,grid)==prior["inputs"]==info["inputs"] and
+          output_hashes(run)==prior["outputs"] and prior["build"]==info["build"],
+          "restart inputs, build or saved outputs differ")
+    s = read(run/"status.json")
+    check(s["status"]=="stalled" and s["case"]==NAME and s["cells"]==CELLS[level]
+          and s["alpha_deg"]==6.06 and s["turbulence"]=="SSTm" and s["sst_a1"]==opts.sst_a1
+          and s["flux"]=="roe" and s["limiter"]=="van_albada" and not s["qcr"]
+          and s["device"]==opts.device and s["precision"]==("single" if opts.device=="gpu" else "double")
+          and math.isfinite(s["cfl"]) and s["cfl"]>0, "incompatible first leg")
+    h = list(rows(run/"history.csv"))
+    check(len(h)==s["iterations"] and all(int(t["iter"])==i for i,t in enumerate(h,1)),
+          "incomplete first leg")
+    residual_audit(level,s,h)
+    return dict(outputs=prior["outputs"],iterations=s["iterations"],cfl=s["cfl"],
+                peaks=s["residual_reference"],forces={k:float(h[-1][k]) for k in ("cl","cd","cm")})
+
+
 def launch(opts, level, grid, folder):
     root,work = opts.root,opts.work
     cmd = ['solver/bin/cfd','--case',str(work/(NAME+'.json')),'--grid',str(grid),'--out',str(folder),
@@ -114,6 +126,10 @@ def launch(opts, level, grid, folder):
     info = dict(inputs=input_hashes(root,work,grid), command=cmd,
                 build={name:digest(root/name) for name in ('solver/bin/cfd','solver/metal/kernels.metal',
                                                            'solver/metal/shared.h')})
+    if opts.continue_from:
+        info["restart"] = restart_record(opts,level,grid,info)
+        cmd.extend(["--restart",str(opts.continue_from/"runs"/level),
+                    "--cfl",str(info["restart"]["cfl"])])
     with receipt.open('x') as file:
         json.dump(info,file,indent=2)
     with (logs/(level+'.log')).open('x') as log:
@@ -127,6 +143,8 @@ def launch(opts, level, grid, folder):
             raise subprocess.CalledProcessError(call.returncode,cmd)
     check(info['inputs']==input_hashes(root,work,grid),'inputs changed during solution')
     check(info['build']['solver/bin/cfd']==digest(root/'solver/bin/cfd'),'solver replaced during solution')
+    if opts.continue_from:
+        check(info["restart"]==restart_record(opts,level,grid,info),"restart source changed during solution")
     info.update(outputs=output_hashes(folder),returncode=call.returncode)
     tmp = receipt.with_suffix('.tmp')
     tmp.write_text(json.dumps(info,indent=2)+'\n')
@@ -201,6 +219,11 @@ def sections(grid,run):
     # have a separate wall name and are beyond the last measurement plane.
     wall = [tuple(float(row[k]) for k in ("y","x","z","cp","cf","yplus"))
             for row in rows(run/"surface.csv") if row["wall_name"] == "wing"]
+    return project(grid,wall), max(r[5] for r in wall),sum(r[4]<0 for r in wall)/len(wall)
+
+
+def project(grid,wall):
+    """Interpolate wall rows beginning with y, x, z, Cp to the seven tap stations."""
     check(wall and all(math.isfinite(v) for point in wall for v in point),"missing or nonfinite wing fields")
     n = next((i for i in range(1,len(wall)) if wall[i][0] <= wall[i-1][0]),0)
     check(n > 1 and len(wall)%(2*n) == 0,"unexpected spanwise patch order")
@@ -221,7 +244,7 @@ def sections(grid,run):
         curve.sort()
         check(len(curve)*2 == len(lines) and all(x < u for (x,_),(u,_) in zip(curve,curve[1:])),
               "invalid chordwise ordering")
-    return out, max(r[5] for r in wall),sum(r[4]<0 for r in wall)/len(wall)
+    return out
 
 
 def rms(a):
@@ -297,36 +320,15 @@ def compare(level,obs,curves):
     return section,taps
 
 
-def residual_audit(level,s,h):
-    """Recompute the clean-start reference and the two 500-step averages."""
-    records=[]
-    for key in ('rho','mom','energy','k','omega'):
-        series=[float(r['res_'+key]) for r in h]
-        peak=s['residual_reference'][key]
-        last=s['residual'][key]
-        floor=s['residual_roundoff_estimate'][key]
-        check(peak>0 and min(series)>=0 and math.isclose(max(series),peak,rel_tol=6e-7)
-              and math.isclose(series[-1],last,rel_tol=6e-7),
-              f'{level}: {key} residuals disagree with fresh-start history')
-        a=b=None
-        if len(h)>=1000:
-            a=math.fsum(series[-1000:-500])/500
-            b=math.fsum(series[-500:])/500
-        levelled=a is not None and b<1.25*a and a<1.25*b
-        ok=last<=1e-4*peak or (s['precision']=='single' and levelled and floor is not None and last<=10*floor)
-        if s['status']=='converged':
-            check(len(h)>=1000 and ok,f'{level}: inconsistent convergence for {key}')
-        records.append(dict(mesh=level,variable=key,peak=peak,last=last,relative=last/peak,
-                            mean_first=a,mean_second=b,mean_ratio=b/a if a else None,
-                            floor=floor,last_over_floor=last/floor if floor else None,passed=ok))
-    return records
-
-
 def assess(opts,level,obs):
     grid,run = locate(opts,level),opts.work/"runs"/level
     info=read(opts.work/'logs'/(level+'.json'))
     check(info['inputs']==input_hashes(opts.root,opts.work,grid) and info['outputs']==output_hashes(run),
           f'{level}: saved inputs or solver outputs changed')
+    check(("restart" in info)==bool(opts.continue_from),"supply --continue-from only for a restarted leg")
+    previous = info.get("restart")
+    if previous:
+        check(previous==restart_record(opts,level,grid,info),"restart source changed since solution")
     s = read(run/"status.json")
     check(s["status"] in ("converged","stalled"), f"{level}: cannot compare run status {s['status']}")
     check(info['returncode']==(0 if s['status']=='converged' else 3),'status differs from return code')
@@ -354,7 +356,10 @@ def assess(opts,level,obs):
               for k in ("cl","cd","cm")), "forces, status and history differ")
     curves,yplus,negative = sections(grid,run)
     shear = shear_metrics(grid,run)
-    residuals = residual_audit(level,s,h)
+    if previous:
+        check(all(abs(float(h[0][k])-v)<=1e-6 for k,v in previous["forces"].items()),
+              "initial forces do not match restart state")
+    residuals = residual_audit(level,s,h,previous["peaks"] if previous else None)
     sections_cp,taps = compare(level,obs,curves)
     full = [r["error_cp"] for r in taps]
     outer = [r["error_cp"] for r in taps if r["eta"]>=.8 and r["side"]=="upper" and .04<=r["x_c"]<=.30]
@@ -378,6 +383,11 @@ def assess(opts,level,obs):
                    chord_sensitivity_rms=rms([r["chord_sensitivity_error"] for r in taps]),
                    upper_rms=rms([r["error_cp"] for r in taps if r["side"]=="upper"]),
                    lower_rms=rms([r["error_cp"] for r in taps if r["side"]=="lower"]),**ratios)
+    if previous:
+        summary.update(previous_iterations=previous["iterations"],
+                       restart_field_sha256=previous["outputs"]["fields.bin"],
+                       restart_cfl_limit=previous["cfl"],
+                       max_initial_force_gap=max(abs(float(h[0][k])-v) for k,v in previous["forces"].items()))
     print(f"{level}   {s['status']}   Cp RMS {summary['rms_cp']:.5f}   {summary['endpoints']} endpoints"
           f"   CL range {cl:.3g}   CD range {cd:.3g}   {state}")
     return summary,sections_cp,taps,curves,residuals
@@ -420,6 +430,9 @@ def figure(obs,results):
     incomplete = any(s["status"]!="converged" for s,_,_,_ in results)
     if incomplete:
         label(1178,47,"Unconverged runs included",18,"#a43d22",True,"end")
+    if "previous_iterations" in results[0][0]:
+        label(1178,123,f'Continuation after {results[0][0]["previous_iterations"]:,} iterations',
+              16,ink,True,"end")
     line([(42,145),(1178,145)],"#9fb4bf")
     vals = [p for curves in [obs]+[r[-1] for r in results] for points in curves.values() for _,p in points]
     lo = min(-2.,math.floor(2*min(vals))/2)
@@ -484,6 +497,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--root",type=Path,default=Path.cwd(),help="ASTRA directory (default current directory)")
     ap.add_argument("--work",type=Path,help="case, runs and report folder (default ASTRA/runs/m6-a606)")
+    ap.add_argument("--continue-from",type=Path,metavar="PREVIOUS_WORK",
+                    help="continue a stalled level in a new work folder, limiting CFL to its last value")
     ap.add_argument("--grid-root",type=Path,help="existing parent of onera_m6, e.g. grids")
     ap.add_argument("--levels",nargs="+",choices=tuple(CELLS),default=["coarse"])
     ap.add_argument("--device",choices=("cpu","gpu"),default="gpu",help="CPU double or Metal single")
@@ -499,6 +514,17 @@ def main():
     if args.grid_root:
         args.grid_root = args.grid_root.resolve()
     args.levels = [l for l in CELLS if l in args.levels]
+    if args.continue_from:
+        args.continue_from = args.continue_from.resolve()
+        check(len(args.levels)==1 and args.work!=args.continue_from,
+              "use one level and a separate --work folder for the continuation")
+        if args.run:
+            check(not any((args.work/name).exists() for name in ("runs","logs","results")),
+                  "choose a new continuation work folder")
+        if not args.grid_root:
+            local = args.continue_from/"grids"
+            if (local/"onera_m6"/args.levels[0]).is_dir():
+                args.grid_root = local
     check(args.max_iter>0,"iteration cap must be positive")
     template = case(args.root)
     obs = targets(args.root)

@@ -21,6 +21,7 @@ def read_series(folder, a1, obs):
     data={}
     for row in rows(folder/'m6_a606_runs.csv'):
         grid=row['mesh']
+        check(not row.get("previous_iterations"),"compare only the original runs in a matched series")
         check(grid in CELLS and grid not in meta and int(row['cells'])==CELLS[grid]
               and float(row['a1'])==a1 and row['status'] in ('converged','stalled'),
               'unexpected or duplicate run')

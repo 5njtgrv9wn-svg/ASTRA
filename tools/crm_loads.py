@@ -27,7 +27,7 @@ def manifest():
     return jobs
 
 
-def collect(archive):
+def collect(archive, check_volume=False):
     case = json.loads((ROOT/'cases/crm_wbt.json').read_text())
     require(case['half_model'] and case['mach']==.85 and case['target_cl']==.5
             and math.isclose(case['reference']['area'],297360/275.8**2),'unexpected CRM case')
@@ -37,7 +37,7 @@ def collect(archive):
         paths = [Path(r['run']) for r in jobs if Path(r['run']).parent.name==level]
         grid = archive/'grids'/paths[0].parent
         require(all(p.parent==paths[0].parent for p in paths),'different grid names')
-        rows.extend(wall_loads.audit(grid,case,[archive/'runs'/p for p in paths]))
+        rows.extend(wall_loads.audit(grid,case,[archive/'runs'/p for p in paths],check_volume))
     return rows
 
 
@@ -46,6 +46,7 @@ def inputs(rows):
     wall_names = {w for group in PARTS.values() for w in group}
     index = {(r['level'],r['run'],r['wall']):r for r in rows}
     require(len(index)==len(rows)==9*len(wall_names),'missing or repeated wall rows')
+    volume = any('cp_max_scaled' in r or 'cp_max_abs' in r for r in rows)
     series = {}
     for job in manifest():
         path = Path(job['run'])
@@ -53,6 +54,10 @@ def inputs(rows):
         walls = {k:index[grid,path.name,k] for k in wall_names}
         total = walls['total']
         for r in walls.values():
+            if volume:
+                require(0 <= float(r['cp_max_scaled']) <= wall_loads.SAMPLE_TOL
+                        and float(r['cp_max_scaled']) <= float(r['cp_max_abs']) < math.inf,
+                        f'{path}: failed first-cell Cp check')
             require(r['case']=='crm_wbt' and r['status']=='converged'
                     and r['model']==job['turbulence'] and r['limiter']==job['limiter']
                     and r['device']==job['device'] and r['precision']==job['precision']
@@ -161,8 +166,11 @@ def main():
     mode=p.add_mutually_exclusive_group(required=True)
     mode.add_argument('--archive',type=Path,help='root with grids/ and runs/ for all nine calculations')
     mode.add_argument('--table',type=Path,help='regenerate comparison from the archived wall table')
+    p.add_argument('--check-volume',action='store_true',help='also verify first-cell pressure in each archive')
     p.add_argument('--out',type=Path,required=True,help='new directory')
     args=p.parse_args()
+    if args.table and args.check_volume:
+        p.error('--check-volume requires --archive')
     if args.out.exists() or args.out.is_symlink():
         p.error('choose a new output folder')
     try:
@@ -170,7 +178,7 @@ def main():
             with args.table.open() as src:
                 rows=list(csv.DictReader(src))
         else:
-            rows=collect(args.archive)
+            rows=collect(args.archive,args.check_volume)
         series=inputs(rows)
         delta=changes(series)
         svg=figure(series,delta)
