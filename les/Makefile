@@ -16,19 +16,29 @@ else
 FLAGS += -pthread -shared
 endif
 
-.PHONY: all check sample study outlet stability verify clean help
+.PHONY: all check sample study outlet stability surface verify clean help
 all: build/libastra_les.so
-build/libastra_les.so: flow.cpp lattice.h radiation.h $(DEPS) Makefile
+build/libastra_les.so: flow.cpp lattice.h radiation.h skin.h surface.h $(DEPS) Makefile
 	@mkdir -p build
 	$(CXX) $(FLAGS) $(CXXFLAGS) flow.cpp -o $@
 check: all
-	$(PYTHON) -m unittest -v test_les
+	$(PYTHON) -m unittest -v test_les test_surface
 sample: all
 	$(PYTHON) taylor_green.py --collision $(COLLISION) --cells 32 --threads $(THREADS) --out "$(OUT)/tgv32"
 outlet: all
 	$(PYTHON) outlet_study.py --collision $(COLLISION) --out "$(OUT)/outlet"
 stability: all
 	$(PYTHON) stability_study.py --out "$(OUT)/stability"
+surface: all
+	$(PYTHON) -c 'import matplotlib.pyplot'
+	$(PYTHON) surface_study.py analytic --out "$(OUT)/surface"
+	$(PYTHON) surface_study.py transverse --out "$(OUT)/surface"
+	@for n in 8 12 16 24 32; do \
+	  $(PYTHON) surface_study.py cylinder --cells $$n --threads $(THREADS) --out "$(OUT)/surface" || exit 1; \
+	done
+	$(PYTHON) surface_study.py still --threads $(THREADS) --out "$(OUT)/surface"
+	$(PYTHON) surface_study.py heave --threads $(THREADS) --out "$(OUT)/surface"
+	$(PYTHON) surface_study.py report --out "$(OUT)/surface"
 study: all
 	$(PYTHON) analytic.py --collision $(COLLISION) --out "$(OUT)/analytic"
 	$(PYTHON) taylor_green.py --collision $(COLLISION) --cells 64 --threads $(THREADS) --out "$(OUT)/tgv64"
@@ -56,10 +66,12 @@ help:
 	@echo "make -C les sample             32^3 Taylor-Green LES to ten convective times"
 	@echo "make -C les outlet             Acoustic, gust and vortex outlet comparisons"
 	@echo "make -C les stability          Compare collision models in periodic and gust cases"
+	@echo "make -C les surface            Sharp walls, moving cylinder and prescribed wing heave"
 	@echo "make -C les study              Analytical refinement, 64^3 LES and Re 100 cylinder"
-	@echo "make -C les verify             Full published studies and report, needs Matplotlib"
+	@echo "make -C les verify             Diffuse-wall and free-flow studies, needs Matplotlib"
 	@echo "Set PYTHON=python3 with NumPy installed, THREADS=1 and OUT=../runs/les as needed."
 	@echo "COLLISION=regularized or recursive selects the study model. Stability compares both."
+	@echo "Surface uses recursive collision. The surface and verify reports need Matplotlib."
 	@echo "Choose a new output path for each repeat. The study can take several minutes."
 clean:
 	rm -rf build

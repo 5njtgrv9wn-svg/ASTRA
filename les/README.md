@@ -26,6 +26,8 @@ The sample is a coarse 32³ Taylor–Green vortex through ten convective times. 
 
 ## Exchange one physical step
 
+Use `trial` for the default diffuse marker method below. For a thin wing or a closed surface with excluded interior fluid, use the [sharp triangular wall](SURFACE.md). Both methods support repeated force and motion trials at a single physical time level.
+
 ```python
 import numpy as np
 from astra_les import Flow
@@ -59,6 +61,31 @@ Each `Flow` is an independent domain. Group *all* its immersed surfaces in one c
 * `fields()` copies committed `density` (kg/m³), gauge `pressure` (Pa), `velocity` (m/s), and `nu_sgs` (m²/s, evaluated before the immersed correction). Shapes are `(nx, ny, nz)` or `(nx, ny, nz, 3)`. `initialize(velocity, density=None)` sets equilibrium populations from fields of these shapes at step zero.
 * `flow.probes([[0, 0, 0], [4, 2, 3]])` reads just the listed committed sites. Pass an integer `(n, 3)` array of zero-based indices in x, y, z order. Velocity has shape `(n, 3)`, each scalar has shape `(n,)`, and names and units match `fields()`. Repeated indices retain their order. Out-of-bounds indices raise `IndexError` even on periodic axes. Probes use no interpolation and allocate space proportional to the number requested.
 * `flow.save(path)` writes a committed checkpoint atomically, including all populations, parameters, step and diagnostics. A pending candidate is excluded. Use `Flow.load(path, threads=None)` for a trusted local checkpoint. Restart a coupled system from a matched solid checkpoint at the same step. To branch a solution, use restarts instead of copying a live native handle.
+
+### Sharp triangular walls
+
+Attach an outward-oriented, welded surface once after optional initialization. Use zero-based triangle indices, absolute positions in metres and endpoint velocities in m/s. Every sharp trial returns integrated nodal forces on the body in N. The interior contains no evolving fluid. Use dry structural inertia.
+
+```python
+import numpy as np
+from astra_les import Flow
+from surface_study import ring
+
+h = .01
+points, triangles = ring(.05, h, 96)
+points += [.2, 0., .2]
+v = np.zeros_like(points)
+v[:, 2] = .04
+with Flow((41, 1, 41), h, .0005, 1.2, 1.5e-5, boundary="periodic",
+          collision="recursive") as flow:
+    flow.set_surface(points, triangles, periodic_y=True)
+    nodal_load = flow.trial_surface(points + flow.dt*v, v)
+    flow.commit()
+    active = ~flow.solid_mask()
+    print(nodal_load.sum(axis=0), flow.diagnostics()["ib_body_work"])
+```
+
+Here `periodic_y=True` selects the uncapped section of span `dx` required for `ny=1`. A three-dimensional body uses a closed skin with `periodic_y=False`. Leave at least 2.5 lattice intervals from every outside site plane, except across the periodic section. The [geometry rules and diagnostics](SURFACE.md#using-a-sharp-wall) include limits on motion, cell transitions, restart and momentum balance.
 
 ## Choose a domain
 
@@ -110,13 +137,13 @@ Channel marker support requires `0.5 < (z-origin_z)/dx < nz-1.5` as well as the 
 
 Choose `|U| dt / dx` around 0.04 initially. The API rejects peak inlet norms above 0.1 in lattice units, including gust extrema. Ensure enough time samples per motion period. Check density fluctuations and peak local Mach number. Set an open boundary well away from the body and test for reflections. On periodic axes allow physical clearance from images and vary that clearance in sensitivity studies. A one-plane y dimension represents homogeneous planar flow and suppresses all spanwise modes.
 
-Set surface marker spacing near one lattice interval. The open-boundary support check requires `1.5 < (x-origin_x)/dx < nx-2.5` throughout the motion. Leave more space for accuracy. Avoid gaps, sharp curvature below the spacing, and unresolved opposite surfaces. Report the measured slip even when the external FSI residual is small.
+For diffuse walls, set marker spacing near one lattice interval. The open-boundary support check requires `1.5 < (x-origin_x)/dx < nx-2.5` throughout the motion. Leave more space for accuracy. Avoid gaps, sharp curvature below the spacing, and unresolved opposite surfaces. Report the measured slip even when the external FSI residual is small.
 
 `Flow.grid_bytes(shape)` counts two populations-and-SGS buffers, a support index and per-row flags. Budget approximately 324 bytes per site plus marker and support scratch, Python arrays and snapshots. A full restart adds 160 bytes per site during writing. One million sites need roughly 309 MiB for the persistent grid alone.
 
 ## Verification and studies
 
-The short suite checks a separate tensor implementation, periodic and open boundaries, a ramped gust, transaction recovery, exact restart, force and torque conservation, work, and analytical unsteady motion. For larger studies use a fresh output path and run the cases sequentially.
+The short suite checks a separate tensor implementation, periodic and open boundaries, a ramped gust, transaction recovery, exact restart, force and torque conservation, work, and analytical unsteady motion. For larger studies use a fresh output path and run the cases sequentially. The [sharp-wall studies](SURFACE.md#reproduction) use recursive collision and Matplotlib. Run them separately with `make -C les surface PYTHON=python THREADS=1 OUT=../runs/walls`.
 
 ```sh
 make -C les study PYTHON=python THREADS=2

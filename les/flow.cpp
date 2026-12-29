@@ -2,6 +2,7 @@
 // into Python occur while a candidate is being prepared.
 #include "lattice.h"
 #include "radiation.h"
+#include "surface.h"
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -106,6 +107,7 @@ class Flow {
   std::vector<Node> nodes;
   std::vector<Backup> original;
   RadiationOutlet outlet;
+  std::unique_ptr<walls::Surface> surface;
 
   Index site(int x, int y, int z) const { return (Index(x)*ny+y)*nz+z; }
 
@@ -308,6 +310,7 @@ class Flow {
   }
 
   void initialize(const double* u, const double* rho) {
+    if (surface) throw std::runtime_error("initialize before attaching the surface");
     for (Index i=0; i<n; ++i) {
       const V v = read3(u+3*i);
       const double r = rho ? rho[i] : 1.;
@@ -321,6 +324,7 @@ class Flow {
 
   void trial(double inflow, double gust, size_t count, const double* positions, const double* velocities,
              const double* areas, double* forces, double* info) {
+    if (surface) throw std::runtime_error("attached surface requires trial_surface");
     reset_support(predicted);
     if (!predicted) {
       stream = freestream*inflow;
@@ -341,8 +345,43 @@ class Flow {
     project(forces,info);
   }
 
+  void set_surface(int count, const double* x, int nf, const std::int64_t* faces,
+                   int np, const std::int64_t* pairs, double* info) {
+    if (predicted || surface) throw std::runtime_error("cannot attach a surface now");
+    auto ready = std::make_unique<walls::Surface>(walls::Grid(nx,ny,nz),count,x,nf,faces,np,pairs);
+    reset_support(false);
+    ready->initialize(current.data(),info);
+    surface = std::move(ready);
+  }
+  void trial_surface(double inflow, double gust, const double* x, const double* u,
+                     double* force, double* info) {
+    if (!surface) throw std::runtime_error("call set_surface first");
+    surface->reset(candidate.data(),slot.data(),predicted);
+    if (!predicted) {
+      stream = freestream*inflow;
+      stream.z += gust;
+      predict();
+    }
+    if (recursive)
+      surface->apply<true>(current.data(),candidate.data(),slot.data(),tau,cs2,x,u,force,info);
+    else
+      surface->apply<false>(current.data(),candidate.data(),slot.data(),tau,cs2,x,u,force,info);
+  }
+  void solid_mask(std::uint8_t* out) const {
+    if (surface) surface->mask(out);
+    else std::fill_n(out,n,std::uint8_t(0));
+  }
+  void surface_history(double* data, size_t size, int restore) {
+    if (!surface) throw std::runtime_error("no surface history");
+    surface->history(data,size,restore!=0);
+  }
+
   // Only accepted time levels are exposed through output and checkpoint.
-  void commit() noexcept { current.swap(candidate); predicted = false; }
+  void commit() noexcept {
+    current.swap(candidate);
+    if (surface) surface->commit();
+    predicted = false;
+  }
   void rollback() noexcept { predicted = false; }
   void read_site(Index id, double* u, double* r, double* sgs) const noexcept {
     const auto a = macro(current.data(),n,id);
@@ -415,6 +454,18 @@ const char* astra_les_init(Flow* f, const double* u, const double* r) {
 const char* astra_les_trial(Flow* f, double inflow, double gust, size_t n, const double* x, const double* u,
                             const double* a, double* force, double* info) {
   return attempt([&] { f->trial(inflow,gust,n,x,u,a,force,info); });
+}
+const char* astra_les_set_surface(Flow* f, int n, const double* x, int nf, const std::int64_t* faces,
+                                  int np, const std::int64_t* pairs, double* info) {
+  return attempt([&] { f->set_surface(n,x,nf,faces,np,pairs,info); });
+}
+const char* astra_les_trial_surface(Flow* f, double inflow, double gust, const double* x,
+                                    const double* u, double* force, double* info) {
+  return attempt([&] { f->trial_surface(inflow,gust,x,u,force,info); });
+}
+void astra_les_solid_mask(Flow* f, std::uint8_t* out) { f->solid_mask(out); }
+const char* astra_les_surface_history(Flow* f, double* data, size_t size, int restore) {
+  return attempt([&] { f->surface_history(data,size,restore); });
 }
 void astra_les_commit(Flow* f) { f->commit(); }
 void astra_les_rollback(Flow* f) { f->rollback(); }

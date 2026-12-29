@@ -4,7 +4,9 @@
 
 The physical grid spacing is $h$ and the physical time step is $\Delta t$. In lattice units they both equal one. With speed scale $c=h/\Delta t$, physical velocities divide by $c$ and densities divide by reference density $\rho_0$. The lattice sound speed is $1/\sqrt{3}$. Gauge pressure in Pa is $\rho_0 c^2(r-1)/3$ for lattice density $r$. Thus the modeled sound speed is tied to the time step. This weakly compressible formulation targets low-Mach flow and does not predict real gas acoustics or shocks.
 
-A committed state contains post-collision populations for all 19 directions and the latest pre-wall subgrid viscosity. Streaming, collision and open boundaries give a wall-free predictor. The immersed projection at the new wall position and velocity completes the physical step. Motion and load can be iterated to the external controller's tolerance using this same predictor. Repeating the projection restores the exact predictor populations on the previous support first. That allows the next trial to use a different support, marker count or ordering without advancing time.
+A committed state contains post-collision populations for all 19 directions and the latest subgrid viscosity. Streaming, collision and open boundaries give a wall-free predictor. Motion and load can be iterated to the external controller's tolerance using this same predictor. Repeating a trial first restores the exact predictor values on the previous support.
+
+The default diffuse projection at the new wall position and velocity completes the physical step and retains the pre-projection viscosity. Its support, marker count and ordering can change. The optional [sharp wall](SURFACE.md) instead replaces affected incoming populations, recomputes collision and viscosity at those sites, and excludes solid sites. It keeps mesh connectivity fixed. The two treatments have distinct force, work and mass conventions.
 
 ## Collision and SGS closure
 
@@ -93,6 +95,8 @@ For $\eta_k=(k+1/2)/n_z$ the channel inlet x speed is $6U_m\eta_k(1-\eta_k)$ tim
 
 ## Immersed projection
 
+This section describes the diffuse marker method in `trial`. See [cut links and load transfer](SURFACE.md#cut-links-and-load-transfer) for `trial_surface`.
+
 The method combines regularized spreading and interpolation following [Uhlmann](https://arxiv.org/abs/1809.08170) with repeated forcing as in [Breugem](https://doi.org/10.1016/j.jcp.2012.02.026). The row scaling and split collision/projection here are specific to this implementation.
 
 For a marker displacement $s\in[-0.5,0.5]$ from the nearest site along one axis, the [Roma, Peskin and Berger kernel](https://doi.org/10.1006/jcph.1999.6293) has centre weight $(1+\sqrt{1-3s^2})/3$ and neighbouring weights $(1-w_0\pm s)/2$. The tensor product gives the interpolation matrix $J$ with 27 entries per marker. Its rows have unit sum and reproduce linear position before periodic wrapping. Impulses spread with $J^\mathsf{T}$. This preserves total impulse and, for unwrapped supports, angular impulse. Work is consistent since $u^\mathsf{T}J^\mathsf{T}I=(Ju)^\mathsf{T}I$.
@@ -124,7 +128,7 @@ $$
 
 This sign is **fluid acting on solid**. The force includes pressure and viscous effects together and has units N. The projection's work diagnostic uses the supplied endpoint velocity, $\Delta t\sum_j F_j\cdot b_j$ with physical velocities. The fluid diagnostic measures the change of kinetic energy in touched sites caused only by this correction. The wall projection is dissipative. Its kinetic energy change and endpoint work need not cancel. Time integration of the structural work needs its own consistent quadrature.
 
-A closed immersed body still contains numerical fluid. For a solid accelerating with enclosed co-moving fluid, a leading approximation moves the enclosed inertia to the mass matrix by using effective density $\rho_s-\rho_0$ and keeping dry stiffness. The controller must decide whether that approximation applies and how to treat damping. In general the correction involves the time derivative of interior fluid momentum. The library returns the raw reaction and makes no automatic volume correction. A thin separating wall in one continuous lattice is also subject to finite slip and possible leakage. Independent interior and exterior domains require separate fluid states and a controller that applies each load exactly once.
+A closed diffuse body still contains numerical fluid. For a solid accelerating with enclosed co-moving fluid, a leading approximation moves the enclosed inertia to the mass matrix by using effective density $\rho_s-\rho_0$ and keeping dry stiffness. The controller must decide whether that approximation applies and how to treat damping. In general the correction involves the time derivative of interior fluid momentum. The library returns the raw reaction and makes no automatic volume correction. A thin separating wall in one continuous lattice is also subject to finite slip and possible leakage. Independent interior and exterior domains require separate fluid states and a controller that applies each load exactly once. Do not apply this inertia correction to a sharp body.
 
 ## Failure limits and interpretation
 

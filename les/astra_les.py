@@ -20,9 +20,11 @@ import numpy as np
 
 _ABI = 4
 _VERSION = 3  # checkpoint format
+_SURFACE_VERSION = 4  # excludes interior populations, requires a matching mesh
 _STATE_FIELDS = 20  # 19 populations plus the last local SGS viscosity
 _PTR = ct.POINTER(ct.c_double)
 _INDEX_PTR = ct.POINTER(ct.c_int64)
+_MASK_PTR = ct.POINTER(ct.c_uint8)
 
 
 @lru_cache(maxsize=1)
@@ -55,6 +57,11 @@ def _library():
     bind("destroy", None, obj)
     bind("init", err, obj, _PTR, _PTR)
     bind("trial", err, obj, real, real, ct.c_size_t, _PTR, _PTR, _PTR, _PTR, _PTR)
+    if hasattr(lib, "astra_les_surface_history"):
+        bind("set_surface", err, obj, integer, _PTR, integer, _INDEX_PTR, integer, _INDEX_PTR, _PTR)
+        bind("trial_surface", err, obj, real, real, _PTR, _PTR, _PTR, _PTR)
+        bind("solid_mask", None, obj, _MASK_PTR)
+        bind("surface_history", err, obj, _PTR, ct.c_size_t, integer)
     bind("commit", None, obj)
     bind("rollback", None, obj)
     bind("fields", None, obj, _PTR, _PTR, _PTR)
@@ -105,6 +112,50 @@ def _vector(value, name):
     if len(v) != 3 or not all(map(math.isfinite, v)):
         raise ValueError(f"{name} must have three finite components")
     return v
+
+
+def _topology(x, triangles, periodic_y):
+    """Check oriented edge incidence and match both rings of an extruded section."""
+    faces = np.asarray(triangles)
+    if (faces.ndim != 2 or faces.shape[1] != 3 or faces.dtype.kind not in "iu"
+            or not 4 <= len(faces) <= (2**31-1)//3):
+        raise ValueError("triangles must be an integer (m,3) array with at least four rows")
+    if np.any(faces < 0) or np.any(faces >= len(x)):
+        raise IndexError("triangle vertex index outside point array")
+    faces = np.array(faces, dtype=np.int64, order="C", copy=True)
+    if len(np.unique(faces)) != len(x):
+        raise ValueError("each surface vertex must be used")
+    if not np.isfinite(x).all():
+        raise ValueError("surface coordinates must be finite")
+    pairs = np.empty((0, 2), dtype=np.int64)
+    if periodic_y:
+        def ring(y):
+            ids = np.flatnonzero(np.abs(x[:, 1]-y) < 1.e-9)
+            return ids[np.lexsort((x[ids, 2], x[ids, 0]))]
+
+        lo, hi = ring(-.5), ring(.5)
+        if (len(lo) != len(hi) or 2*len(lo) != len(x)
+                or not np.allclose(x[lo, ::2], x[hi, ::2], atol=1.e-9, rtol=0.)):
+            raise ValueError("extrude matching rings from origin_y - dx/2 to origin_y + dx/2")
+        pairs = np.ascontiguousarray(np.column_stack((lo, hi)), dtype=np.int64)
+        partner = np.empty(len(x), dtype=np.int64)
+        partner[lo], partner[hi] = hi, lo
+    edges = set()
+    for a, b, c in faces.tolist():
+        if periodic_y and not any(partner[i] in (a, b, c) for i in (a, b, c)):
+            raise ValueError("periodic section requires uncapped extruded side triangles")
+        for edge in ((a, b), (b, c), (c, a)):
+            if edge[0] == edge[1] or edge in edges:
+                raise ValueError("degenerate triangle, duplicate edge or inconsistent winding")
+            edges.add(edge)
+    for a, b in edges:
+        if (b, a) in edges:
+            continue
+        if (periodic_y and x[a, 1]*x[b, 1] > 0
+                and (partner[b], partner[a]) in edges):
+            continue
+        raise ValueError("open edge in surface. Weld vertices and close the skin")
+    return faces, pairs
 
 
 @dataclass(frozen=True)
@@ -220,6 +271,7 @@ class Flow:
         self._release = weakref.finalize(self, self._lib.astra_les_destroy, self._handle)
         self._last = self._diagnostics(0, np.zeros((0, 3)), np.zeros(6))
         self._pending = None
+        self._surface = self._pending_surface = None
 
     @staticmethod
     def grid_bytes(shape, boundary="open"):
@@ -297,8 +349,8 @@ class Flow:
         """Set equilibrium populations at step zero from SI fields in (x,y,z) order."""
         with self._lock:
             self._ensure_open()
-            if self.step or self._pending is not None:
-                raise RuntimeError("initialize only before stepping")
+            if self.step or self._pending is not None or self._surface is not None:
+                raise RuntimeError("initialize before stepping or attaching a surface")
             u = _array(velocity, self.shape+(3,), "velocity")/self._speed
             d = None if density is None else _array(density, self.shape, "density")/self.rho
             _check(self._lib.astra_les_init(self._handle, _ptr(u), _ptr(d)))
@@ -332,6 +384,9 @@ class Flow:
             self._ensure_open()
             self._pending = None
             try:
+                if self._surface is not None:
+                    self._pending_surface = None
+                    raise RuntimeError("attached surface requires trial_surface")
                 if positions is None and velocities is None and areas is None:
                     n = 0
                     x = u = a = None
@@ -358,6 +413,89 @@ class Flow:
                 self._lib.astra_les_rollback(self._handle)
                 raise
 
+    def _surface_diagnostics(self, step, forces, info):
+        volume = self.dx**3
+        mass = self.rho*volume
+        values = dict(step=step, time=step*self.dt,
+                      force=tuple(float(x) for x in forces.sum(axis=0)),
+                      inlet_velocity=self._inlet(step), gust_z=self._gust(step),
+                      markers=len(forces), sites=int(info[0]), links=int(info[1]),
+                      fallback_links=int(info[2]), solid_sites=int(info[3]),
+                      covered_sites=int(info[4]), uncovered_sites=int(info[5]),
+                      solid_volume=float(info[6]*volume), wall_mass_error=float(info[7]*mass),
+                      wall_mass_correction=float(info[8]*mass), ib_body_work=float(info[9]*self._energy),
+                      wall_transport_impulse=tuple(float(v*self._force*self.dt) for v in info[10:13]),
+                      surface_reference_density=float(info[13]*self.rho))
+        for key, value in values.items():
+            if key != "inlet_velocity" and not all(map(math.isfinite, value if isinstance(value, tuple)
+                                                       else (value,))):
+                raise RuntimeError("non-finite surface diagnostics")
+        return values
+
+    def set_surface(self, points, triangles, *, periodic_y=False):
+        """Attach an exterior-only, sharp triangular wall at step zero.
+
+        Supply points in metres and outward-wound zero-based triangle indices.
+        Use a closed skin for 3-D, or an uncapped extrusion with matching rings
+        at origin_y +/- dx/2 for a homogeneous one-plane periodic_y section.
+        Initialize any flow first. Use trial_surface for all subsequent steps.
+        """
+        with self._lock:
+            self._ensure_open()
+            if self.step or self._pending is not None or self._surface is not None:
+                raise RuntimeError("attach the surface once, before stepping")
+            if not hasattr(self._lib, "astra_les_surface_history"):
+                raise RuntimeError("Sharp walls require rebuilding ASTRA LES and restarting Python")
+            if not isinstance(periodic_y, (bool, np.bool_)) or periodic_y != (self.shape[1] == 1):
+                raise ValueError("periodic_y=True is required exactly for one-plane y sections")
+            n = _integer(len(points), "surface vertices", 4, (2**31-1)//3)
+            positions = _array(points, (n, 3), "points").copy()
+            x = (positions-self.origin)/self.dx
+            faces, pairs = _topology(x, triangles, periodic_y)
+            info = np.empty(14)
+            _check(self._lib.astra_les_set_surface(self._handle, n, _ptr(x), len(faces),
+                                                   faces.ctypes.data_as(_INDEX_PTR), len(pairs),
+                                                   pairs.ctypes.data_as(_INDEX_PTR), _ptr(info)))
+            self._surface = (positions, faces, bool(periodic_y))
+            self._last = self._surface_diagnostics(0, np.zeros((n, 3)), info)
+
+    def trial_surface(self, points, velocities):
+        """Prepare a sharp-wall trial at the new time. Return integrated vertex forces in N."""
+        with self._lock:
+            self._ensure_open()
+            self._pending = self._pending_surface = None
+            try:
+                if self._surface is None:
+                    raise RuntimeError("call set_surface before trial_surface")
+                previous, triangles, periodic_y = self._surface
+                positions = _array(points, previous.shape, "points").copy()
+                x = (positions-self.origin)/self.dx
+                u = _array(velocities, previous.shape, "velocities")/self._speed
+                step = self.step+1
+                forces, info = np.empty_like(positions), np.empty(14)
+                _check(self._lib.astra_les_trial_surface(
+                    self._handle, self._inflow(step), self._gust(step)/self._speed,
+                    _ptr(x), _ptr(u), _ptr(forces), _ptr(info)))
+                forces *= self._force
+                if not np.isfinite(info).all() or not np.isfinite(forces).all():
+                    raise RuntimeError("non-finite surface response")
+                self._pending = self._surface_diagnostics(step, forces, info)
+                self._pending_surface = (positions, triangles, periodic_y)
+                return forces
+            except BaseException:
+                self._pending = self._pending_surface = None
+                self._lib.astra_les_rollback(self._handle)
+                raise
+
+    def solid_mask(self):
+        """Committed grid mask, True at excluded solid sites. Diffuse walls exclude no sites."""
+        with self._lock:
+            self._ensure_open()
+            mask = np.zeros(self.shape, dtype=bool)
+            if self._surface is not None:
+                self._lib.astra_les_solid_mask(self._handle, mask.ctypes.data_as(_MASK_PTR))
+            return mask
+
     def commit(self):
         """Accept the last prepared candidate. No solve or array copy occurs here."""
         with self._lock:
@@ -367,6 +505,9 @@ class Flow:
             self._lib.astra_les_commit(self._handle)
             self._last = self._pending
             self._pending = None
+            if self._surface is not None:
+                self._surface = self._pending_surface
+                self._pending_surface = None
 
     def rollback(self):
         """Discard a pending candidate without changing the committed state."""
@@ -374,6 +515,7 @@ class Flow:
             self._ensure_open()
             self._lib.astra_les_rollback(self._handle)
             self._pending = None
+            self._pending_surface = None
 
     def _observables(self, u, r, sgs):
         pressure = (r-1.)*self._pressure
@@ -417,12 +559,19 @@ class Flow:
             path = Path(path)
             state = np.empty((_STATE_FIELDS,)+self.shape)
             self._lib.astra_les_checkpoint(self._handle, _ptr(state))
-            meta = json.dumps(dict(version=_VERSION, config=asdict(self.config), last=self._last),
-                              allow_nan=False)
+            data = dict(version=_VERSION, config=asdict(self.config), last=self._last)
+            arrays = {}
+            if self._surface is not None:
+                p, t, periodic_y = self._surface
+                data.update(version=_SURFACE_VERSION, periodic_y=periodic_y)
+                history = np.empty(self._last["links"]+1)
+                _check(self._lib.astra_les_surface_history(self._handle, _ptr(history), history.size, 0))
+                arrays.update(surface_points=p, surface_triangles=t, surface_history=history)
+            meta = json.dumps(data, allow_nan=False)
             tmp = NamedTemporaryFile(dir=path.parent, delete=False)
             try:
                 with tmp:
-                    np.savez(tmp, metadata=meta, state=state)
+                    np.savez(tmp, metadata=meta, state=state, **arrays)
                 os.replace(tmp.name, path)
             finally:
                 Path(tmp.name).unlink(missing_ok=True)
@@ -432,7 +581,7 @@ class Flow:
         """Restore a trusted local restart including all non-equilibrium populations."""
         with np.load(path, allow_pickle=False) as data:
             meta = json.loads(str(data["metadata"].item()))
-            if meta["version"] != _VERSION:
+            if meta["version"] not in (_VERSION, _SURFACE_VERSION):
                 raise ValueError("unsupported ASTRA LES checkpoint version")
             config = meta["config"]
             shape = _shape(config["shape"])
@@ -441,16 +590,32 @@ class Flow:
                 config["threads"] = threads
             flow = cls(**config)
             try:
+                sharp = meta["version"] == _SURFACE_VERSION
+                if sharp:
+                    flow.set_surface(data["surface_points"], data["surface_triangles"],
+                                     periodic_y=meta["periodic_y"])
+                    history = _array(data["surface_history"], (flow._last["links"]+1,),
+                                     "surface_history")
+                    _check(flow._lib.astra_les_surface_history(flow._handle, _ptr(history),
+                                                              history.size, 1))
+                    if history[0]*flow.rho != meta["last"]["surface_reference_density"]:
+                        raise ValueError("checkpoint surface density mismatch")
                 last = meta["last"]
                 last["step"] = _integer(last["step"], "checkpoint step", 0, 2**63-1)
                 last["force"] = _vector(last["force"], "checkpoint force")
+                if sharp:
+                    last["wall_transport_impulse"] = _vector(last["wall_transport_impulse"],
+                                                             "wall transport impulse")
+                    if any(last[k] != flow._last[k] for k in
+                           ("markers", "sites", "links", "solid_sites", "solid_volume")):
+                        raise ValueError("checkpoint surface geometry mismatch")
                 if last["inlet_velocity"] is not None:
                     last["inlet_velocity"] = _vector(last["inlet_velocity"], "checkpoint inlet")
                 if (last.keys() != flow._last.keys() or last["time"] != last["step"]*flow.dt
                         or last["inlet_velocity"] != flow._inlet(last["step"])
                         or last["gust_z"] != flow._gust(last["step"])
                         or not all(math.isfinite(v) for k, v in last.items()
-                                   if k not in ("force", "inlet_velocity"))):
+                                   if k not in ("force", "inlet_velocity", "wall_transport_impulse"))):
                     raise ValueError("invalid checkpoint diagnostics")
                 _check(flow._lib.astra_les_restore(flow._handle, _ptr(state)))
                 flow._last = last

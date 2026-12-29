@@ -1,0 +1,6 @@
+--- a/les/surface.h
++++ b/les/surface.h
+@@ -279,2 +279 @@
+-        if (prior>=0) g = .5*(g+previous[prior]);
+-        else if (old!=-2 && committed->label(grid,id+grid.offset[d])!=-2)
++        if (prior<0 && old!=-2 && committed->label(grid,id+grid.offset[d])!=-2)
