@@ -29,6 +29,14 @@ static float dot(V a, V b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 static V cross(V a, V b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
 static V unit(V a) { float n = std::sqrt(dot(a, a)); return n > 0 ? (1 / n) * a : a; }
 
+// Nodes are A,B on the first row and C,D on the second. A twisted wall
+// can give one back-facing triangle when projected along the face normal.
+static bool alternate_diagonal(V a, V b, V c, V d) {
+  const V n = cross(d - a, c - b);
+  if (dot(cross(b - a, d - a), n) > 0 && dot(cross(d - a, c - a), n) > 0) return false;
+  return dot(cross(b - a, c - a), n) > 0 && dot(cross(d - b, c - b), n) > 0;
+}
+
 struct Block { int n[3]; std::vector<V> p; std::vector<float> cp, mach, u;
   size_t at(int i, int j, int k) const { return size_t(i) + size_t(n[0]) * (size_t(j) + size_t(n[1]) * size_t(k)); } };
 struct Patch { int b, f, r[4]; };
@@ -229,6 +237,7 @@ int main(int argc, char** argv) try {
     for (int q = 0; q < n2; q++) for (int p = 0; p < n1; p++) if (!q || !p || q == n2 - 1 || p == n1 - 1) { auto& m = v[size_t(p + n1 * q)]; edge[{m.p.x, m.p.y, m.p.z}].push_back({m.n, m.s}); }
     dims.push_back({n1, n2}); skins.push_back(std::move(v));
   }
+  size_t changed_diagonals = 0;
   for (size_t f = 0; f < skins.size(); f++) {
     auto& v = skins[f]; int n1 = dims[f][0], n2 = dims[f][1];
     for (int q = 0; q < n2; q++) for (int p = 0; p < n1; p++) if (!q || !p || q == n2 - 1 || p == n1 - 1) {
@@ -237,12 +246,20 @@ int main(int argc, char** argv) try {
       if (k) { m.n = unit(n); m.s = c / float(k); } }
     for (int s = 0; s < sides; s++) {
       for (int q = 0; q + 1 < n2; q++) for (int p = 0; p + 1 < n1; p++) {
-        Vertex* a0 = &v[size_t(p + n1 * q)]; Vertex t[2][3] = {{a0[0], a0[1], a0[n1 + 1]}, {a0[0], a0[n1 + 1], a0[n1]}};
+        const Vertex* r = &v[size_t(p + n1 * q)];
+        const bool alternate = alternate_diagonal(r[0].p, r[1].p, r[n1].p, r[n1 + 1].p);
+        if (alternate && !s) ++changed_diagonals;
+        // Rotate the four indices cyclically for the B-C split. Scalar
+        // values, edge normals and corner coordinates stay attached.
+        const int k0 = alternate ? 1 : 0, k1 = alternate ? n1 + 1 : 1;
+        const int k2 = alternate ? n1 : n1 + 1, k3 = alternate ? 0 : n1;
+        Vertex t[2][3] = {{r[k0], r[k1], r[k2]}, {r[k0], r[k2], r[k3]}};
         for (auto& x : t) I.triangle(x, [&](size_t k, float z, float c, V n) { auto l = shade(n); put(k, z, grey || (reversed && c >= 0) ? V{0.78f, 0.80f, 0.83f} : reversed ? V{0.85f, 0.12f, 0.12f} : ramp((c - rg[0]) / (rg[1] - rg[0]), true), l.first, l.second); });
       }
       for (auto& m : v) { m.p.y = -m.p.y; m.n.y = -m.n.y; }
     }
   }
+  if (changed_diagonals) std::printf("Wall faces drawn with alternate diagonal: %zu\n", changed_diagonals);
   bool bubble = K["bubble"] == "1"; auto cuts = K["cuts"].empty() ? std::vector<float>() : list(K["cuts"]);
   if (bubble || !cuts.empty()) for (auto& b : B)
     for (int k = 0; k + 1 < b.n[2]; k++) for (int j = 0; j + 1 < b.n[1]; j++) for (int i = 0; i + 1 < b.n[0]; i++) {

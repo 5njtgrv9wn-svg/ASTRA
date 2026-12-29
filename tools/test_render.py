@@ -46,9 +46,23 @@ class RenderTests(unittest.TestCase):
             self.assertFalse(self.out.exists())
             return
         self.assertEqual(result.returncode,0,result.stderr)
+        self.output = result.stdout
         raw = self.out.read_bytes()
         self.assertTrue(raw.startswith(b"\x89PNG\r\n\x1a\n"))
         return raw
+
+    def test_diagonal(self):
+        self.picture()
+        self.assertNotIn("alternate diagonal",self.output)
+        # Move the centre of the top surface across a diagonal in one
+        # quadrant. This artificial concave face only tests triangulation.
+        grid = self.path/"grid.x"
+        raw = bytearray(grid.read_bytes())
+        for axis,value in enumerate((.2,1.8)):
+            struct.pack_into("<d",raw,16+8*(axis*27+22),value)
+        grid.write_bytes(raw)
+        self.picture()
+        self.assertIn("Wall faces drawn with alternate diagonal: 1\n",self.output)
 
     def test_pressure_scale(self):
         reference = self.picture()

@@ -31,6 +31,8 @@ The four grids provide 298,176 wall samples. The [complete table](results/crm_sp
 
 The cap shows why wall curvature and layer direction need separate checks. A pronounced turn on its surface can occur beside a layer that leaves the wall almost normally. Over all four meshes the worst relative area closure error was 9.80 × 10⁻¹⁴ in double precision and 5.81 × 10⁻⁸ after storing the vectors in single precision. The display mesh alone gave 3.82 × 10⁻¹⁴ and 5.72 × 10⁻⁸.
 
+For the signed angle reported by the cap generator, see the [cell orientation check](mesh-orientation.md). It also identifies one warped wall face at the trailing edge of the display mesh and checks the full interior of the neighboring cells.
+
 ### A local spacing jump at the tip
 
 Only five display-grid faces on the horizontal tail exceed y⁺ = 1. All five are near the tip at the leading edge. They cover 0.00163% of the leading-edge subset. The maximum, 1.0577, is on block 17 at (109, 1, 96). The next grid point in k is where the full-length growth ratio reaches **8.9023**. To inspect it, select wall distance in the [viewer](reproduce.md#inspect-the-wall-mesh-and-solutions) and enter `17 109 1 96 j-` under **Find cell**. This selects face 140,792 in the original wall file. The two consecutive edges along the surface are about 0.000665 and 0.005920 reference chords long.

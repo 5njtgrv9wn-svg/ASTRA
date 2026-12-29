@@ -201,6 +201,15 @@ function shader(kind,source){
   if(!gl.getShaderParameter(target,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(target));
   return target;
 }
+// Keep both triangles front-facing when looking along the quad area vector.
+// The four vertices are A,B on the first row and C,D on the second.
+function alternateDiagonal(a,b,c,d){
+  const edge=(i,j)=>[xyz[3*j]-xyz[3*i],xyz[3*j+1]-xyz[3*i+1],xyz[3*j+2]-xyz[3*i+2]];
+  const cross=(x,y)=>[x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]];
+  const ab=edge(a,b),ad=edge(a,d),ac=edge(a,c),bc=edge(b,c),n=cross(ad,bc);
+  if(dot(cross(ab,ad),n)>0&&dot(cross(ad,ac),n)>0)return false;
+  return dot(cross(ab,ac),n)>0&&dot(cross(edge(b,d),bc),n)>0;
+}
 function graphics(){
   gl=canvas.getContext("webgl2",{alpha:true,antialias:true,preserveDrawingBuffer:true});
   if(!gl)throw Error("This page needs a WebGL 2 browser with hardware acceleration.");
@@ -282,12 +291,15 @@ function graphics(){
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   for(const p of patches){
     p.count=p.nx*p.ny;
+    p.alternate=new Set();
     p.vao=gl.createVertexArray();gl.bindVertexArray(p.vao);
     const arr=new Float32Array(p.count*12);
     let cursor=0;
     for(let j=0;j<p.ny;j++)for(let i=0;i<p.nx;i++){
-      const base=p.node+j*(p.nx+1)+i;
-      for(const v of [base,base+1,base+p.nx+1,base+p.nx+2])
+      const a=p.node+j*(p.nx+1)+i,b=a+1,c=a+p.nx+1,d=c+1;
+      const alternate=alternateDiagonal(a,b,c,d);
+      if(alternate)p.alternate.add(p.start+j*p.nx+i);
+      for(const v of (alternate?[b,d,a,c]:[a,b,c,d]))
         for(let k=0;k<3;k++)arr[cursor++]=xyz[3*v+k];
     }
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
@@ -379,6 +391,7 @@ function probe(){
   $("sample").textContent="Face "+num(selected+1)+(mirrorPick<0?" · Reflected":"");
   const ijk=cellAt(p,selected);
   row("values","Cell i, j, k",ijk.join(", "));
+  if(p.alternate.has(selected))row("values","Display diagonal","B–C");
   $("address").value=[p.block,...ijk,p.side.replace("−","-")].join(" ");
   $("lookupError").textContent="";
   const point=samples.subarray(4*selected,4*selected+3);
@@ -636,7 +649,12 @@ try{
   let last=canvas.clientWidth+"x"+canvas.clientHeight;
   new ResizeObserver(()=>{
     const key=canvas.clientWidth+"x"+canvas.clientHeight;
-    if(key!==last){last=key;view()}
+    if(key!==last){
+      last=key;
+      // The sample panel can bring up a scrollbar on the first lookup.
+      // Preserve the current camera when that changes the canvas width.
+      if(selected>=0)schedule();else view();
+    }
   }).observe(canvas);
 }catch(e){$("error").textContent=e.message}
 </script>
