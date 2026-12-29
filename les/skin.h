@@ -61,10 +61,14 @@ struct Foot {
 struct Topology {
   Grid grid;
   int vertices;
+  bool interior;
   std::vector<Triangle> faces;
   std::vector<std::array<int,2>> pairs;
   Topology(Grid g, int count, int nf, const std::int64_t* list, int np,
-           const std::int64_t* paired) : grid(g), vertices(count) {
+           const std::int64_t* paired, bool inside=false)
+      : grid(g), vertices(count), interior(inside) {
+    if (interior && g.ny==1)
+      throw std::invalid_argument("the interior requires a closed three-dimensional surface");
     if (count<4 || nf<4 || count>std::numeric_limits<int>::max()/3 ||
         nf>std::numeric_limits<int>::max()/3 ||
         (g.ny==1 ? (np<=0 || np!=count/2 || count%2) : np!=0))
@@ -74,8 +78,13 @@ struct Topology {
       return int(i);
     };
     faces.reserve(nf);
-    for (int i=0; i<nf; ++i)
-      faces.push_back({index(list[3*i]),index(list[3*i+1]),index(list[3*i+2])});
+    for (int i=0; i<nf; ++i) {
+      Triangle f{index(list[3*i]),index(list[3*i+1]),index(list[3*i+2])};
+      // The caller always supplies outward faces of a positive volume.
+      // Raster, refill and pressure need the normal *into* active fluid.
+      if (interior) std::swap(f.b,f.c);
+      faces.push_back(f);
+    }
     for (int i=0; i<np; ++i)
       pairs.push_back({index(paired[2*i]),index(paired[2*i+1])});
   }
@@ -193,6 +202,7 @@ class Geometry {
       } else volume += dot(origin,normal)/6.;
       for (int q=1; q<Q; q+=2) raster(grid,i,p+offset,b,c,normal,q,hits);
     }
+    if (mesh.interior) volume = -volume;
     if (!(volume>0. && std::isfinite(volume)))
       throw std::runtime_error("surface requires positive enclosed volume and outward winding");
 
@@ -206,7 +216,7 @@ class Geometry {
       }
     }
     for (int i=0; i<extent[0]; ++i) for (int j=0; j<extent[1]; ++j) {
-      int winding = 0;
+      int winding = int(mesh.interior);
       int position = (i*extent[1]+j)*extent[2];
       int cell = grid.site(i+base[0],j+base[1],base[2]);
       for (int z=0; z<extent[2]; ++z,++position,++cell) {
@@ -215,7 +225,7 @@ class Geometry {
         if (winding) solid.push_back(cell);
         index[position] = -1-winding;
       }
-      if (winding) return false;
+      if (winding!=int(mesh.interior)) return false;
     }
 
     for (const Hit& h : hits) {
@@ -237,7 +247,15 @@ class Geometry {
     // A directed cut must be backed by a solid node or another cut at the
     // far end. This also tests the tie convention at aligned vertices.
     if (links.empty()) throw std::runtime_error("surface intersects no lattice links");
-    for (int id : solid) for (int q=1; q<Q; ++q) {
+    if (inside) {
+      // Only active sites have guaranteed padding from the grid boundary.
+      for (int id=0; id<count; ++id) {
+        const int pos=index[id];
+        if (pos==-2) continue;
+        for (int q=1; q<Q; ++q)
+          if (index[id+grid.offset[q]]==-2 && (pos<0 || cut[pos].link[q]<0)) return false;
+      }
+    } else for (int id : solid) for (int q=1; q<Q; ++q) {
       const int adj = label(grid,id+grid.offset[q]);
       if (adj!=-2 && (adj<0 || cut[adj].link[reverse(q)]<0)) return false;
     }
@@ -246,7 +264,31 @@ class Geometry {
       const int adj = label(grid,cell.site+grid.offset[q]);
       if (adj!=-2 && (adj<0 || cut[adj].link[reverse(q)]<0)) return false;
     }
+    if (mesh.interior) check_connected(grid);
     return true;
+  }
+
+  // Each sealed component needs its own mass balance. Fail if a narrow
+  // connection disappears on this lattice, even on a moving trial.
+  void check_connected(const Grid& grid) const {
+    const int start = cut.front().site;
+    std::vector<unsigned char> seen(grid.size);
+    std::vector<int> queue;
+    queue.reserve(grid.size-solid.size());
+    queue.push_back(start);
+    seen[start] = 1;
+    for (size_t head=0; head<queue.size(); ++head) {
+      const int id=queue[head], pos=index[id];
+      for (int q=1; q<Q; ++q) {
+        if (pos>=0 && cut[pos].link[q]>=0) continue;
+        const int next=id+grid.offset[q];  // active fluid lies inside the halo
+        if (index[next]==-2 || seen[next]) continue;
+        seen[next]=1;
+        queue.push_back(next);
+      }
+    }
+    if (queue.size()!=grid.size-solid.size())
+      throw std::runtime_error("disconnected fluid inside wall. Refine or use separate domains");
   }
 
  public:
@@ -257,7 +299,9 @@ class Geometry {
   std::vector<Cut> cut;
   std::vector<Link> links;
 
+  bool inside=false;
   int label(const Grid& grid, int id) const {
+    if (inside) return id<0 || Index(id)>=grid.size ? -2 : index[id];
     const int pos = local(grid,id);
     return pos<0?-1:index[pos];
   }
@@ -269,6 +313,14 @@ class Geometry {
             std::abs(x[a].x-x[b].x)<1.e-9 && std::abs(x[a].z-x[b].z)<1.e-9))
         throw std::runtime_error("periodic section requires matching end rings at y=origin_y +/- dx/2");
     bounds(mesh.grid);
+    inside=mesh.interior;
+    if (inside) {
+      // Keep every external site inactive, including the periodic halo.
+      base[0]=base[1]=base[2]=0;
+      extent[0]=mesh.grid.nx;
+      extent[1]=mesh.grid.ny;
+      extent[2]=mesh.grid.nz;
+    }
     // Deterministic, sub-nanocell tie break for lines through mesh edges.
     // Retry with a different offset if winding or opposing links disagree.
     const V delta{2.179e-10,3.106e-10,4.713e-10};

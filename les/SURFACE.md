@@ -1,6 +1,6 @@
 # Sharp moving walls for ASTRA LES
 
-Use `set_surface` when a closed thin part or airfoil needs separate treatment of its two faces. The solver traces each lattice link to the actual triangle crossing, excludes the solid interior and returns integrated nodal reactions. It retains the [physical-time flow solver](METHOD.md), boundary choices and same-step trial protocol. The diffuse `trial` method remains the default.
+Use `set_surface` when a closed thin part or airfoil needs separate treatment of its two faces. In default exterior mode the solver traces each lattice link to the actual triangle crossing, excludes the solid interior and returns integrated nodal reactions. It retains the [physical-time flow solver](METHOD.md), boundary choices and same-step trial protocol. The diffuse `trial` method remains the default.
 
 The [checks below](#measured-results) cover geometry, power, conservation, shear and prescribed motion. The finite-wing test deliberately drives cells in and out of the solid on a coarse grid. Its force variation illustrates a limitation for flutter studies. It does not determine a flutter speed.
 
@@ -19,7 +19,7 @@ Build with `make les` and restart Python after replacing a loaded native library
 * Leave at least 2.5 grid intervals from every outside lattice site plane, including periodic seams, except along the homogeneous section axis. Keep displacement below half a cell in each component per accepted step. Keep the wall speed norm below 0.2 in lattice units and use the tighter accuracy guidance in [the method](METHOD.md#failure-limits-and-interpretation). Approach guards with refinement and smaller motion increments.
 * A closed skin requires oppositely directed pairs of incident edges. Zero-area, unwelded and open triangles can invalidate a step. Crossing and winding checks catch many inconsistent meshes. A full self-intersection search and contact mechanics are outside this method. Keep topology fixed and do not intersect faces or move through other solids.
 * A link can cross both sides of a thin part between two fluid sites. Each end sees its own nearest face. This resolves a distinct obstruction even when there is no enclosed lattice site. A feature missing all lattice lines has no resolved fluid load. Gaps smaller than a lattice spacing may contain no fluid sites. Refine the mesh and flow grid together. Use separate fluid states where pressure or mass must remain independent.
-* The default `trial` and `trial_surface` are mutually exclusive on a given `Flow`. The marker iteration count `ib_iterations` applies only to `trial`. Different domains may use different methods. A sharp skin represents the exterior of solid material. Open tubes that meet a domain boundary require a different treatment. Multiple disconnected fluid cavities in one grid share a global mass correction and cannot be treated as independently sealed.
+* The default `trial` and `trial_surface` are mutually exclusive on a given `Flow`. The marker iteration count `ib_iterations` applies only to `trial`. Different domains may use different methods. A sharp exterior skin represents the outside of solid material. Use a [separate interior grid](CAVITY.md) per sealed cavity, with `interior=True` and the surface oriented outward from the enclosed fluid. This reverses the active side and the sign of the swept volume. A single mass correction cannot keep separate fluids independent. Open tubes that meet a domain boundary require a different treatment.
 * `Flow.grid_bytes` estimates the base grid. Also allow for a compact occupancy box, link intersections, two geometries, a copy of predictor values at touched sites including solid sites, and temporary memory for the Python arrays. Geometry is reused when vertex coordinates are unchanged. Changing occupancy can be more expensive than changing wall velocity alone.
 
 ### Diagnostics
@@ -31,7 +31,8 @@ Build with `make les` and restart Python after replacing a loaded native library
 | `markers`, `sites`, `links` | Number of vertices, distinct fluid sites with cut links and directed cut links |
 | `fallback_links` | Number of short links using half-way reflection because the second donor was blocked |
 | `solid_sites`, `covered_sites`, `uncovered_sites` | Current occupancy and transitions relative to the committed geometry at the start of the step |
-| `solid_volume` | Signed enclosed material volume from triangles in m³ |
+| `solid_volume` | Volume excluded from this grid in m³ |
+| `fluid_volume` | Interior mode only, actual fluid volume from triangles in m³ |
 | `surface_reference_density` | Mean initial exterior density in kg/m³ |
 | `wall_mass_error`, `wall_mass_correction` | Wall contribution to mass drift before correction and its signed correction, in kg per step |
 | `wall_transport_impulse` | Change of control-volume momentum and wall transport in N s, separate from the body force |

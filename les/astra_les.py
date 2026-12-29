@@ -21,6 +21,7 @@ import numpy as np
 _ABI = 4
 _VERSION = 3  # checkpoint format
 _SURFACE_VERSION = 4  # excludes interior populations, requires a matching mesh
+_CAVITY_VERSION = 5  # excludes exterior populations, closed 3-D volume
 _STATE_FIELDS = 20  # 19 populations plus the last local SGS viscosity
 _PTR = ct.POINTER(ct.c_double)
 _INDEX_PTR = ct.POINTER(ct.c_int64)
@@ -61,6 +62,8 @@ def _library():
         bind("trial_linear", err, obj, real, real, ct.c_size_t, _PTR, _PTR, _PTR, _PTR, _PTR)
     if hasattr(lib, "astra_les_surface_history"):
         bind("set_surface", err, obj, integer, _PTR, integer, _INDEX_PTR, integer, _INDEX_PTR, _PTR)
+        if hasattr(lib, "astra_les_set_cavity"):
+            bind("set_cavity", err, obj, integer, _PTR, integer, _INDEX_PTR, _PTR)
         bind("trial_surface", err, obj, real, real, _PTR, _PTR, _PTR, _PTR)
         bind("solid_mask", None, obj, _MASK_PTR)
         bind("surface_history", err, obj, _PTR, ct.c_size_t, integer)
@@ -114,6 +117,32 @@ def _vector(value, name):
     if len(v) != 3 or not all(map(math.isfinite, v)):
         raise ValueError(f"{name} must have three finite components")
     return v
+
+
+def _cavity_topology(size, faces):
+    """One connected closed sheet with a single face ring per vertex."""
+    rings = [{} for _ in range(size)]
+    for a, b, c in faces.tolist():
+        rings[a][b], rings[b][c], rings[c][a] = c, a, b
+    seen = set()
+    todo = [0]
+    while todo:
+        v = todo.pop()
+        if v in seen:
+            continue
+        seen.add(v)
+        ring = rings[v]
+        start = next(iter(ring))
+        k = ring[start]
+        count = 1
+        while k != start:
+            k = ring[k]
+            count += 1
+        if count != len(ring):
+            raise ValueError("cavity boundary has a singular vertex")
+        todo.extend(k for k in ring if k not in seen)
+    if len(seen) != size:
+        raise ValueError("use one connected sealing surface per interior domain")
 
 
 def _topology(x, triangles, periodic_y):
@@ -290,6 +319,7 @@ class Flow:
         self._last = self._diagnostics(0, np.zeros((0, 3)), np.zeros(6))
         self._pending = None
         self._surface = self._pending_surface = None
+        self._interior = False
 
     @staticmethod
     def grid_bytes(shape, boundary="open"):
@@ -443,19 +473,30 @@ class Flow:
                       wall_mass_correction=float(info[8]*mass), ib_body_work=float(info[9]*self._energy),
                       wall_transport_impulse=tuple(float(v*self._force*self.dt) for v in info[10:13]),
                       surface_reference_density=float(info[13]*self.rho))
+        if self._interior:
+            values["fluid_volume"] = values["solid_volume"]
+            values["solid_volume"] = float(math.prod(self.shape)*volume-values["fluid_volume"])
         for key, value in values.items():
             if key != "inlet_velocity" and not all(map(math.isfinite, value if isinstance(value, tuple)
                                                        else (value,))):
                 raise RuntimeError("non-finite surface diagnostics")
         return values
 
-    def set_surface(self, points, triangles, *, periodic_y=False):
-        """Attach an exterior-only, sharp triangular wall at step zero.
+    @property
+    def interior(self):
+        """Whether this grid contains only the fluid inside a closed wall."""
+        return self._interior
+
+    def set_surface(self, points, triangles, *, periodic_y=False, interior=False):
+        """Attach a sharp triangular wall at step zero.
 
         Supply points in metres and outward-wound zero-based triangle indices.
         Use a closed skin for 3-D, or an uncapped extrusion with matching rings
         at origin_y +/- dx/2 for a homogeneous one-plane periodic_y section.
         Initialize any flow first. Use trial_surface for all subsequent steps.
+        With interior=True a single connected fluid volume lives INSIDE
+        the outward-wound surface on a padded 3-D periodic background.
+        This requires a separate Flow from any simultaneous exterior.
         """
         with self._lock:
             self._ensure_open()
@@ -465,6 +506,12 @@ class Flow:
                 raise ValueError("marker_kernel='linear' applies only to diffuse markers")
             if not hasattr(self._lib, "astra_les_surface_history"):
                 raise RuntimeError("Sharp walls require rebuilding ASTRA LES and restarting Python")
+            if not isinstance(interior, (bool, np.bool_)):
+                raise ValueError("interior must be boolean")
+            if interior and (self.config.boundary != "periodic" or self.shape[1] == 1):
+                raise ValueError("interior needs a closed 3-D wall on a periodic background")
+            if interior and not hasattr(self._lib, "astra_les_set_cavity"):
+                raise RuntimeError("Interior walls require rebuilding ASTRA LES and restarting Python")
             if not isinstance(periodic_y, (bool, np.bool_)) or periodic_y != (self.shape[1] == 1):
                 raise ValueError("periodic_y=True is required exactly for one-plane y sections")
             n = _integer(len(points), "surface vertices", 4, (2**31-1)//3)
@@ -472,9 +519,15 @@ class Flow:
             x = (positions-self.origin)/self.dx
             faces, pairs = _topology(x, triangles, periodic_y)
             info = np.empty(14)
-            _check(self._lib.astra_les_set_surface(self._handle, n, _ptr(x), len(faces),
-                                                   faces.ctypes.data_as(_INDEX_PTR), len(pairs),
-                                                   pairs.ctypes.data_as(_INDEX_PTR), _ptr(info)))
+            if interior:
+                _cavity_topology(n, faces)
+                _check(self._lib.astra_les_set_cavity(self._handle, n, _ptr(x), len(faces),
+                                                      faces.ctypes.data_as(_INDEX_PTR), _ptr(info)))
+            else:
+                _check(self._lib.astra_les_set_surface(self._handle, n, _ptr(x), len(faces),
+                                                       faces.ctypes.data_as(_INDEX_PTR), len(pairs),
+                                                       pairs.ctypes.data_as(_INDEX_PTR), _ptr(info)))
+            self._interior = bool(interior)
             self._surface = (positions, faces, bool(periodic_y))
             self._last = self._surface_diagnostics(0, np.zeros((n, 3)), info)
 
@@ -505,6 +558,15 @@ class Flow:
                 self._pending = self._pending_surface = None
                 self._lib.astra_les_rollback(self._handle)
                 raise
+
+    def surface_mesh(self):
+        """Copy committed wall coordinates in m and the caller's triangle winding."""
+        with self._lock:
+            self._ensure_open()
+            if self._surface is None:
+                raise RuntimeError("attach a surface first")
+            points, faces, _ = self._surface
+            return points.copy(), faces.copy()
 
     def solid_mask(self):
         """Committed grid mask, True at excluded solid sites. Diffuse walls exclude no sites."""
@@ -582,7 +644,8 @@ class Flow:
             arrays = {}
             if self._surface is not None:
                 p, t, periodic_y = self._surface
-                data.update(version=_SURFACE_VERSION, periodic_y=periodic_y)
+                data.update(version=_CAVITY_VERSION if self.interior else _SURFACE_VERSION,
+                            periodic_y=periodic_y)
                 history = np.empty(self._last["links"]+1)
                 _check(self._lib.astra_les_surface_history(self._handle, _ptr(history), history.size, 0))
                 arrays.update(surface_points=p, surface_triangles=t, surface_history=history)
@@ -600,7 +663,7 @@ class Flow:
         """Restore a trusted local restart including all non-equilibrium populations."""
         with np.load(path, allow_pickle=False) as data:
             meta = json.loads(str(data["metadata"].item()))
-            if meta["version"] not in (_VERSION, _SURFACE_VERSION):
+            if meta["version"] not in (_VERSION, _SURFACE_VERSION, _CAVITY_VERSION):
                 raise ValueError("unsupported ASTRA LES checkpoint version")
             config = meta["config"]
             shape = _shape(config["shape"])
@@ -609,10 +672,10 @@ class Flow:
                 config["threads"] = threads
             flow = cls(**config)
             try:
-                sharp = meta["version"] == _SURFACE_VERSION
+                sharp = meta["version"] in (_SURFACE_VERSION, _CAVITY_VERSION)
                 if sharp:
                     flow.set_surface(data["surface_points"], data["surface_triangles"],
-                                     periodic_y=meta["periodic_y"])
+                                     periodic_y=meta["periodic_y"], interior=meta["version"] == _CAVITY_VERSION)
                     history = _array(data["surface_history"], (flow._last["links"]+1,),
                                      "surface_history")
                     _check(flow._lib.astra_les_surface_history(flow._handle, _ptr(history),
@@ -628,6 +691,8 @@ class Flow:
                     if any(last[k] != flow._last[k] for k in
                            ("markers", "sites", "links", "solid_sites", "solid_volume")):
                         raise ValueError("checkpoint surface geometry mismatch")
+                    if flow.interior and last.get("fluid_volume") != flow._last["fluid_volume"]:
+                        raise ValueError("checkpoint cavity volume mismatch")
                 if last["inlet_velocity"] is not None:
                     last["inlet_velocity"] = _vector(last["inlet_velocity"], "checkpoint inlet")
                 if (last.keys() != flow._last.keys() or last["time"] != last["step"]*flow.dt

@@ -16,13 +16,13 @@ else
 FLAGS += -pthread -shared
 endif
 
-.PHONY: all check check-refinement refinement sample study outlet stability surface verify clean help
+.PHONY: all check check-refinement refinement sample study outlet stability surface cavity verify clean help
 all: build/libastra_les.so
 build/libastra_les.so: flow.cpp lattice.h radiation.h skin.h surface.h refinement.h reflux.h trace.h $(DEPS) Makefile
 	@mkdir -p build
 	$(CXX) $(FLAGS) $(CXXFLAGS) flow.cpp -o $@
 check: all
-	$(PYTHON) -m unittest -v test_les test_surface
+	$(PYTHON) -m unittest -v test_les test_surface test_cavity
 check-refinement: all
 	$(PYTHON) -m unittest -v test_refinement
 refinement: check-refinement
@@ -49,6 +49,10 @@ outlet: all
 	$(PYTHON) outlet_study.py --collision $(COLLISION) --out "$(OUT)/outlet"
 stability: all
 	$(PYTHON) stability_study.py --out "$(OUT)/stability"
+cavity: all
+	@mkdir -p "$(OUT)"
+	$(PYTHON) cavity_study.py --threads $(THREADS) --out "$(OUT)/cavity.json"
+
 surface: all
 	$(PYTHON) -c 'import matplotlib.pyplot'
 	$(PYTHON) surface_study.py analytic --out "$(OUT)/surface"
@@ -88,6 +92,7 @@ help:
 	@echo "make -C les sample             32^3 Taylor-Green LES to ten convective times"
 	@echo "make -C les outlet             Acoustic, gust and vortex outlet comparisons"
 	@echo "make -C les stability          Compare collision models in periodic and gust cases"
+	@echo "make -C les cavity             Sealed 3-D flow, moving volume and viscous decay"
 	@echo "make -C les surface            Sharp walls, moving cylinder and prescribed wing heave"
 	@echo "make -C les study              Analytical refinement, 64^3 LES and Re 100 cylinder"
 	@echo "make -C les verify             Diffuse-wall and free-flow studies, needs Matplotlib"

@@ -22,7 +22,7 @@ class Surface {
   std::vector<V> velocity;
   std::vector<Pop> refill, released;
   std::vector<double> reflections, previous;
-  double reference = 1.;
+  double reference = 1., cavity_density = 1.;
 
   static void blank(double* f, Index n, int id) {
     for (int q=0; q<Q; ++q) f[q*n+id] = equilibrium(q,1.,{});
@@ -115,8 +115,8 @@ class Surface {
 
  public:
   Surface(Grid g, int count, const double* x, int nf, const std::int64_t* faces,
-          int np, const std::int64_t* pairs)
-      : mesh(g,count,nf,faces,np,pairs),grid(mesh.grid),
+          int np, const std::int64_t* pairs, bool interior=false)
+      : mesh(g,count,nf,faces,np,pairs,interior),grid(mesh.grid),
         committed(std::make_shared<Geometry>(mesh,x)),velocity(count) {}
 
   void mask(std::uint8_t* out) const {
@@ -174,6 +174,19 @@ class Surface {
     released.clear();
   }
 
+  // Once per prediction. Outside an interior wall the inactive padding
+  // often outnumbers the fluid. Blank it once and keep a sparse undo log
+  // for the cut, covered, released and refilled sites in each new trial.
+  void prepare(const double* current, double* predictor) {
+    if (!mesh.interior) return;
+    const Index n = grid.size;
+    for (int id : committed->solid) blank(predictor,n,id);
+    double excess=0.;
+    for (Index i=0; i<n; ++i) if (committed->label(grid,int(i))!=-2)
+      excess += macro(current,n,i).rho-reference;
+    cavity_density = reference+excess/double(n-Index(committed->solid.size()));
+  }
+
   template<bool recursive>
   void apply(const double* current, double* predictor, int* slot, double tau, double cs2,
              const double* x, const double* u, double* force, double* info) {
@@ -182,11 +195,14 @@ class Surface {
     const Index n = grid.size;
     counts(skin,info);
     std::fill_n(force,3*mesh.vertices,0.);
-    records.reserve(skin.solid.size()+skin.cut.size());
-    for (int id : skin.solid) remember(id,-2,predictor,slot);
+    records.reserve((mesh.interior ? 0 : skin.solid.size())+skin.cut.size());
+    if (!mesh.interior) for (int id : skin.solid) remember(id,-2,predictor,slot);
     for (int i=0; i<int(skin.cut.size()); ++i) remember(skin.cut[i].site,i,predictor,slot);
 
-    double balance = reference*(committed->volume-skin.volume);
+    // The active exterior loses material volume when the body expands.
+    // A sealed interior gains the enclosed volume instead.
+    double balance = reference*(mesh.interior ? skin.volume-committed->volume
+                                              : committed->volume-skin.volume);
     V transport{};
     const auto deposit = [&](Foot point, V wall, V impulse, double mass) {
       point.transfer(mesh.faces,force,impulse);
@@ -200,7 +216,12 @@ class Surface {
     // to a deformable wall. Geometric closure gives zero net pressure force.
     V average{};
     double area = 0.;
-    const double pressure = (reference-1.)/3.;
+    // Compression changes a cavity's uniform pressure. Integrate its
+    // committed mean on the triangles and leave only the nonuniform
+    // remainder on the links. This is a force split, not a pressure
+    // release. The reference density in the mass ledger stays fixed.
+    const double background = mesh.interior ? cavity_density : reference;
+    const double pressure = (background-1.)/3.;
     for (int i=0; i<int(mesh.faces.size()); ++i) {
       const auto [a,b,c] = mesh.faces[i];
       const V n2 = cross(skin.x[b]-skin.x[a],skin.x[c]-skin.x[a]);
@@ -212,14 +233,15 @@ class Surface {
     }
     const V frame = average*(1./area);
     Pop ambient{};
-    for (int d=0; d<Q; ++d) ambient[d]=equilibrium(d,reference,frame);
-    if constexpr (recursive) Third(reference,frame).add(ambient.data(),1);
+    for (int d=0; d<Q; ++d) ambient[d]=equilibrium(d,background,frame);
+    if constexpr (recursive) Third(background,frame).add(ambient.data(),1);
 
     // Change the active domain at the start of streaming. Report actual
     // momentum added or removed by a change in the control volume as transport.
     // Wall force comes from momentum exchange on the reflecting links.
     if (trial!=committed) {
       for (int id : skin.solid) if (committed->label(grid,id)!=-2) {
+        if (mesh.interior) remember(id,-2,predictor,slot);
         const auto [r,v] = macro(current,n,id);
         transport = transport-v*r;
         balance -= r-reference;

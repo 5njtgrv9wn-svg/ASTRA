@@ -371,9 +371,11 @@ class Flow {
   }
 
   void set_surface(int count, const double* x, int nf, const std::int64_t* faces,
-                   int np, const std::int64_t* pairs, double* info) {
+                   int np, const std::int64_t* pairs, double* info, bool interior=false) {
+    if (interior && (!periodic || ny==1))
+      throw std::invalid_argument("interior needs a closed 3-D wall on a periodic background");
     if (predicted || surface) throw std::runtime_error("cannot attach a surface now");
-    auto ready = std::make_unique<walls::Surface>(walls::Grid(nx,ny,nz),count,x,nf,faces,np,pairs);
+    auto ready = std::make_unique<walls::Surface>(walls::Grid(nx,ny,nz),count,x,nf,faces,np,pairs,interior);
     reset_support(false);
     ready->initialize(current.data(),info);
     surface = std::move(ready);
@@ -386,6 +388,7 @@ class Flow {
       stream = freestream*inflow;
       stream.z += gust;
       predict();
+      surface->prepare(current.data(),candidate.data());
     }
     if (recursive)
       surface->apply<true>(current.data(),candidate.data(),slot.data(),tau,cs2,x,u,force,info);
@@ -489,6 +492,10 @@ const char* astra_les_trial_linear(Flow* f, double inflow, double gust, size_t n
 const char* astra_les_set_surface(Flow* f, int n, const double* x, int nf, const std::int64_t* faces,
                                   int np, const std::int64_t* pairs, double* info) {
   return attempt([&] { f->set_surface(n,x,nf,faces,np,pairs,info); });
+}
+const char* astra_les_set_cavity(Flow* f, int n, const double* x, int nf, const std::int64_t* faces,
+                                  double* info) {
+  return attempt([&] { f->set_surface(n,x,nf,faces,0,nullptr,info,true); });
 }
 const char* astra_les_trial_surface(Flow* f, double inflow, double gust, const double* x,
                                     const double* u, double* force, double* info) {

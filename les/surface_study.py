@@ -44,8 +44,8 @@ def ring(radius, dx, sides):
 
 
 def periodic_budget(velocity=(.03, .01, -.03), *, ratio=1., disturbed=True,
-                    steps=80, collision="recursive"):
-    """Translate through a periodic fluid. Check all three SI budgets from fields."""
+                    steps=80, collision="recursive", interior=False):
+    """Translate through or carry a fluid. Check all three SI budgets from fields."""
     U = np.asarray(velocity)
     shape = (24, 19, 28)
     p, tri = box((6., 7., 10.), (12., 11., 12.5))
@@ -58,7 +58,7 @@ def periodic_budget(velocity=(.03, .01, -.03), *, ratio=1., disturbed=True,
             base += .0004*rng.normal(size=base.shape)
             density += rng.uniform(-.0004, .0004, size=density.shape)
         flow.initialize(base*speed, density*flow.rho)
-        flow.set_surface(p*flow.dx, tri)
+        flow.set_surface(p*flow.dx, tri, interior=interior)
         volume = flow.dx**3
 
         def state():
@@ -67,8 +67,12 @@ def periodic_budget(velocity=(.03, .01, -.03), *, ratio=1., disturbed=True,
             d = flow.diagnostics()
             r = field["density"][exterior]
             u = field["velocity"][exterior]
-            mass = (volume*r.sum() + d["surface_reference_density"] *
-                    (np.sum(~exterior)*volume-d["solid_volume"]))
+            if interior:
+                base = d["surface_reference_density"]
+                mass = volume*(r-base).sum() + base*d["fluid_volume"]
+            else:
+                mass = (volume*r.sum() + d["surface_reference_density"] *
+                        (np.sum(~exterior)*volume-d["solid_volume"]))
             momentum = volume*(u*r[:, None]).sum(axis=0)
             return mass, momentum, max(abs(r/flow.rho-ratio)), np.max(abs(u/speed-U))
 
@@ -81,6 +85,8 @@ def periodic_budget(velocity=(.03, .01, -.03), *, ratio=1., disturbed=True,
         expected = np.zeros_like(p)
         for ids in tri.T:
             np.add.at(expected, ids, -pressure*np.cross(b-a, c-a)/6.)
+        if interior:
+            expected *= -1.
         out = []
         for j in range(1, steps+1):
             force = flow.trial_surface((p+U*j)*flow.dx, V)
