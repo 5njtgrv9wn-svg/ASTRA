@@ -114,14 +114,14 @@ def whirl(n, *, speed=0.0002, threads=1):
                     trace=rows)
 
 
-def compress(n=8, strain=.001):
+def compress(n=8, strain=.001, rule="volume"):
     """Small uniform shrinkage of a sealed cube, then relaxation at fixed volume."""
     dx, dt, rho, nu = 1./n, .08/n**2, 1., 1.
     shape = (n+8,)*3
     initial, triangles = box([-.5]*3, [.5]*3)
     with Flow(shape, dx, dt, rho, nu, origin=(-.5-3.5*dx,)*3, boundary="periodic",
               collision="recursive", cs=0.) as flow:
-        flow.set_surface(initial, triangles, interior=True)
+        flow.set_surface(initial, triangles, interior=True, interior_mass=rule)
         duration = 25*n
         p = initial.copy()
         max_mass = 0.
@@ -137,7 +137,9 @@ def compress(n=8, strain=.001):
                 mask = ~flow.solid_mask()
                 state = flow.diagnostics()
                 base = state["surface_reference_density"]
-                mass = base*state["fluid_volume"] + dx**3*np.sum(flow.fields()["density"][mask]-base)
+                d = flow.fields()["density"][mask]
+                mass = (state["fluid_volume"]*d.mean() if rule == "volume" else
+                        base*state["fluid_volume"] + dx**3*np.sum(d-base))
                 max_mass = max(max_mass, abs(mass-rho))
         mask = ~flow.solid_mask()
         pressure = flow.fields()["pressure"][mask]
@@ -148,7 +150,7 @@ def compress(n=8, strain=.001):
         for idx in triangles.T:
             np.add.at(normal, idx, np.cross(b-a, c-a)/6.)
         exact = normal*pressure.mean()
-        return dict(cells=n, linear_strain=strain, volume_m3=flow.diagnostics()["fluid_volume"],
+        return dict(cells=n, rule=rule, linear_strain=strain, volume_m3=flow.diagnostics()["fluid_volume"],
                     sampled_mass_error_kg=max_mass, wall_work_J=work, bulk_Pa=bulk,
                     reference_Pa=reference, mean_Pa=pressure.mean(),
                     relative_pressure_error=pressure.mean()/reference-1.,
@@ -168,7 +170,9 @@ def main():
         periodic_budget((.015, .008, -.019), steps=80, ratio=1.01,
                         interior=True, disturbed=disturbed, collision=law)
         for law in ("regularized", "recursive") for disturbed in (False, True)
-    ], compression=[compress(strain=v) for v in [.002, .001, .0005]], whirl=[])
+    ], compression=[compress(strain=v) for v in [.002, .001, .0005]],
+        reference_control=[compress(strain=v, rule="reference") for v in [.002, .001, .0005]],
+        whirl=[])
     for n in args.levels:
         start = time.perf_counter()
         row = whirl(n, threads=args.threads)

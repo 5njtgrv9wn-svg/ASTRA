@@ -68,8 +68,7 @@ def periodic_budget(velocity=(.03, .01, -.03), *, ratio=1., disturbed=True,
             r = field["density"][exterior]
             u = field["velocity"][exterior]
             if interior:
-                base = d["surface_reference_density"]
-                mass = volume*(r-base).sum() + base*d["fluid_volume"]
+                mass = r.mean()*d["fluid_volume"]
             else:
                 mass = (volume*r.sum() + d["surface_reference_density"] *
                         (np.sum(~exterior)*volume-d["solid_volume"]))

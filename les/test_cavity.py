@@ -9,6 +9,7 @@ import numpy as np
 from astra_les import Flow
 from cavity_study import ALPHA, bessel, compress, whirl
 from surface_study import box, periodic_budget
+from sphere_wave import ROOT, wave
 
 
 def volume(p, triangles):
@@ -51,7 +52,9 @@ class Cavity(unittest.TestCase):
         self.assertLess(abs(bessel(1, ALPHA)), 1.e-13)
         row = compress(6, .001)
         self.assertLess(row["wall_work_J"], 0.)
-        self.assertLess(abs(row["relative_pressure_error"]), .004)
+        self.assertLess(abs(row["relative_pressure_error"]), 1.e-9)
+        old = compress(6, .001, "reference")
+        self.assertAlmostEqual(old["relative_pressure_error"], (1.-.001)**3-1., places=9)
         self.assertLess(row["relative_traction_error"], 1.e-5)
         self.assertLess(row["sampled_mass_error_kg"], 1.e-11)
         a, b = whirl(6), whirl(8)
@@ -120,6 +123,48 @@ class Cavity(unittest.TestCase):
             np.savez(path, **payload)
             with self.assertRaisesRegex(ValueError, "volume"):
                 Flow.load(path)
+
+    def test_free_spherical_pressure_and_bulk_relaxation(self):
+        self.assertLess(abs(np.tan(ROOT)-ROOT), 1.e-12)
+        a = wave(8)
+        b = wave(8, bulk_tau=.51)
+        for row in (a, b):
+            self.assertLess(abs(row["relative_pressure_frequency_error"]), .01)
+            self.assertLess(abs(row["relative_velocity_frequency_error"]), .01)
+            self.assertLess(row["mean_pressure_range_Pa"], 1.e-7)
+        self.assertLess(a["measured_retention_per_cycle"], .8)
+        self.assertTrue(.97 < b["measured_retention_per_cycle"] < 1.)
+        self.assertLess(b["traction_rms_over_peak"], .4*a["traction_rms_over_peak"])
+
+    def test_mass_and_relaxation_checkpoint(self):
+        p, t = box([.1251, .09, .111], [.323, .303, .27])
+        with solve() as f:
+            for val in (0., .5, 1.01, True, "1", np.nan):
+                with self.assertRaisesRegex(ValueError, "bulk_tau"):
+                    f.set_surface(p, t, interior=True, bulk_tau=val)
+            for opt in (dict(bulk_tau=.75), dict(interior_mass="volume"),
+                        dict(interior=True, interior_mass="invalid"),
+                        dict(interior=True, interior_mass="reference", bulk_tau=.6)):
+                with self.assertRaises(ValueError):
+                    f.set_surface(p, t, **opt)
+        with TemporaryDirectory() as d:
+            x = p-.001*(p-p.mean(axis=0))
+            v = (x-p)/.001
+            for rule, tau in [("reference", 1.), ("volume", .55)]:
+                with solve() as f:
+                    f.set_surface(p, t, interior=True, interior_mass=rule, bulk_tau=tau)
+                    f.trial_surface(x, v)
+                    f.commit()
+                    archive = Path(d)/(rule+".npz")
+                    f.save(archive)
+                    with Flow.load(archive) as g:
+                        self.assertEqual(g.interior_mass, rule)
+                        self.assertEqual(g.bulk_tau, tau)
+                        np.testing.assert_array_equal(f.trial_surface(x, 0.*v),
+                                                      g.trial_surface(x, 0.*v))
+                        f.commit()
+                        g.commit()
+                        np.testing.assert_array_equal(f.fields()["density"], g.fields()["density"])
 
     def test_underresolved_neck(self):
         # A single watertight shell can have two disconnected pools on

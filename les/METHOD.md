@@ -22,7 +22,7 @@ $$
 f_i^*=f_i^{eq}+\tfrac92 w_i(1-1/\tau)Q_i:P.
 $$
 
-The update uses the second-moment projection of [Latt and Chopard](https://arxiv.org/abs/physics/0506157). This implementation fully relaxes the trace at each collision, providing bulk damping independently of the shear relaxation. Higher kinetic moments are discarded. This introduces numerical dissipation, especially at short wavelengths.
+The update uses the second-moment projection of [Latt and Chopard](https://arxiv.org/abs/physics/0506157). On a uniform lattice the default fully relaxes the trace at each collision, providing bulk damping independently of the shear relaxation. [Sealed chambers](CAVITY.md#free-pressure-oscillation-in-a-sphere) may select a different trace relaxation time. Higher kinetic moments are discarded. This introduces numerical dissipation, especially at short wavelengths.
 
 For the grid-filtered [Smagorinsky model in lattice Boltzmann form](https://arxiv.org/abs/comp-gas/9401004), use filter width $h$ and $\nu_t=(C_s h)^2|S|$ in physical units. In lattice units $|S|=3\sqrt{2P:P}/(2r\tau)$. With $\tau_0=1/2+3\nu\Delta t/h^2$, solving the scalar quadratic gives
 

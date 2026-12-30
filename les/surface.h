@@ -16,6 +16,7 @@ class Surface {
   };
 
   const Topology mesh;
+  const bool volume_mass;
   const Grid& grid;
   std::shared_ptr<Geometry> committed, trial;
   std::vector<Record> records;
@@ -115,8 +116,8 @@ class Surface {
 
  public:
   Surface(Grid g, int count, const double* x, int nf, const std::int64_t* faces,
-          int np, const std::int64_t* pairs, bool interior=false)
-      : mesh(g,count,nf,faces,np,pairs,interior),grid(mesh.grid),
+          int np, const std::int64_t* pairs, bool interior=false, bool volume=false)
+      : mesh(g,count,nf,faces,np,pairs,interior),volume_mass(interior && volume),grid(mesh.grid),
         committed(std::make_shared<Geometry>(mesh,x)),velocity(count) {}
 
   void mask(std::uint8_t* out) const {
@@ -189,7 +190,7 @@ class Surface {
 
   template<bool recursive>
   void apply(const double* current, double* predictor, int* slot, double tau, double cs2,
-             const double* x, const double* u, double* force, double* info) {
+             const double* x, const double* u, double* force, double* info, double keep_bulk=0.) {
     geometry(x,u);
     const auto& skin = *trial;
     const Index n = grid.size;
@@ -199,10 +200,15 @@ class Surface {
     if (!mesh.interior) for (int id : skin.solid) remember(id,-2,predictor,slot);
     for (int i=0; i<int(skin.cut.size()); ++i) remember(skin.cut[i].site,i,predictor,slot);
 
-    // The active exterior loses material volume when the body expands.
-    // A sealed interior gains the enclosed volume instead.
-    double balance = reference*(mesh.interior ? skin.volume-committed->volume
-                                              : committed->volume-skin.volume);
+    // For a sealed volume the new density sum must be r_bar N' V/V'.
+    // Subtract r_bar per gained site below and add r_bar N' (V'-V)/V'
+    // here, without subtracting nearly equal extensive masses. The
+    // reference law uses unit volume per fluctuation and a fixed datum.
+    const double datum = volume_mass ? cavity_density : reference;
+    const double swept = mesh.interior ? skin.volume-committed->volume
+                                       : committed->volume-skin.volume;
+    double balance = volume_mass ? datum*swept*double(n-Index(skin.solid.size()))/skin.volume
+                                 : datum*swept;
     V transport{};
     const auto deposit = [&](Foot point, V wall, V impulse, double mass) {
       point.transfer(mesh.faces,force,impulse);
@@ -219,7 +225,7 @@ class Surface {
     // Compression changes a cavity's uniform pressure. Integrate its
     // committed mean on the triangles and leave only the nonuniform
     // remainder on the links. This is a force split, not a pressure
-    // release. The reference density in the mass ledger stays fixed.
+    // release. Both volume rules use the same force split.
     const double background = mesh.interior ? cavity_density : reference;
     const double pressure = (background-1.)/3.;
     for (int i=0; i<int(mesh.faces.size()); ++i) {
@@ -244,7 +250,7 @@ class Surface {
         if (mesh.interior) remember(id,-2,predictor,slot);
         const auto [r,v] = macro(current,n,id);
         transport = transport-v*r;
-        balance -= r-reference;
+        balance -= r-datum;
         info[4] += 1.;
       }
       for (int id : committed->solid) {
@@ -255,7 +261,7 @@ class Surface {
         refill.push_back(seed<recursive>(current,id,label,foot,wall));
         const auto [r,v] = macro(refill.back().data(),1,0);
         transport = transport+v*r;
-        balance += r-reference;
+        balance += r-datum;
         info[5] += 1.;
         // Streaming from this new site also affects its uncut neighbours.
         remember(id,label,predictor,slot);
@@ -359,7 +365,9 @@ class Surface {
         f[q] = k<0?population(id-grid.offset[q],q):reflections[k];
         if (rec.open>=0) f[q]+=released[rec.open][q];
       }
-      if (collide<recursive>(a,predictor+id,n,0,0,0,tau,cs2))
+      const unsigned bad = keep_bulk==0. ? collide<recursive>(a,predictor+id,n,0,0,0,tau,cs2)
+          : collide<recursive,false,true>(a,predictor+id,n,0,0,0,tau,cs2,keep_bulk);
+      if (bad)
         throw std::runtime_error("sharp-wall step outside low-Mach limits. Refine the grid or reduce dt/dx");
     }
   }

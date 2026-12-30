@@ -120,6 +120,7 @@ class Flow {
   const V freestream;
   V stream;
   const double tau, cs2;
+  double keep_bulk=0.;  // adjustable only inside a closed 3-D wall
   std::vector<double> current, candidate;
   bool predicted = false;
   std::vector<unsigned> errors;
@@ -151,7 +152,7 @@ class Flow {
     f[Q*n+dest] = f[Q*n+source];
   }
 
-  template<bool rr, bool coarse=false>
+  template<bool rr, bool coarse=false, bool cavity=false>
   unsigned stream_row(int x, int y) {
     Incoming a;
     for (int k=0; k<Q; ++k) {
@@ -161,7 +162,7 @@ class Flow {
     double* out = candidate.data()+site(x,y,0);
     unsigned bad = 0;
     for (int z=1; z<nz-1; ++z)
-      bad |= collide<rr,coarse>(a,out,n,z,z-1,z+1,tau,cs2);
+      bad |= collide<rr,coarse,cavity>(a,out,n,z,z-1,z+1,tau,cs2,keep_bulk);
     if (channel) {
       // Half-way bounce back on every link leaving the domain. A diagonal
       // reflects back to its own site, including its original x and y.
@@ -175,8 +176,8 @@ class Flow {
       bad |= collide<rr>(bottom,out,n,0,0,1,tau,cs2);
       bad |= collide<rr>(top,out,n,nz-1,nz-2,nz-1,tau,cs2);
     } else {
-      bad |= collide<rr,coarse>(a,out,n,0,nz-1,1,tau,cs2);
-      bad |= collide<rr,coarse>(a,out,n,nz-1,nz-2,0,tau,cs2);
+      bad |= collide<rr,coarse,cavity>(a,out,n,0,nz-1,1,tau,cs2,keep_bulk);
+      bad |= collide<rr,coarse,cavity>(a,out,n,nz-1,nz-2,0,tau,cs2,keep_bulk);
     }
     return bad;
   }
@@ -186,7 +187,10 @@ class Flow {
     run_workers(rows,workers,[&](size_t begin, size_t end) {
       for (size_t j=begin; j<end; ++j) {
         const int x = int(j/ny)+(periodic?0:1), y = int(j%ny);
-        errors[j] = recursive ? stream_row<true>(x,y) : stream_row<false>(x,y);
+        if (keep_bulk==0.)
+          errors[j] = recursive ? stream_row<true>(x,y) : stream_row<false>(x,y);
+        else
+          errors[j] = recursive ? stream_row<true,false,true>(x,y) : stream_row<false,false,true>(x,y);
         if (!periodic && (x==1 || (x==nx-2 && !outlet.enabled()))) {
           const int bx = x==1 ? 0 : nx-1;
           for (int z=0; z<nz; ++z) end_plane(site(bx,y,z),site(x,y,z),x==1,z);
@@ -371,14 +375,18 @@ class Flow {
   }
 
   void set_surface(int count, const double* x, int nf, const std::int64_t* faces,
-                   int np, const std::int64_t* pairs, double* info, bool interior=false) {
+                   int np, const std::int64_t* pairs, double* info, bool interior=false, bool volume=false,
+                   double bulk_tau=1.) {
+    if (!(bulk_tau>.5 && bulk_tau<=1.) || (bulk_tau!=1. && !(interior && volume)))
+      throw std::invalid_argument("adjustable bulk relaxation requires a sealed volume and 0.5 < tau <= 1");
     if (interior && (!periodic || ny==1))
       throw std::invalid_argument("interior needs a closed 3-D wall on a periodic background");
     if (predicted || surface) throw std::runtime_error("cannot attach a surface now");
-    auto ready = std::make_unique<walls::Surface>(walls::Grid(nx,ny,nz),count,x,nf,faces,np,pairs,interior);
+    auto ready = std::make_unique<walls::Surface>(walls::Grid(nx,ny,nz),count,x,nf,faces,np,pairs,interior,volume);
     reset_support(false);
     ready->initialize(current.data(),info);
     surface = std::move(ready);
+    keep_bulk = 1.-1./bulk_tau;
   }
   void trial_surface(double inflow, double gust, const double* x, const double* u,
                      double* force, double* info) {
@@ -391,9 +399,9 @@ class Flow {
       surface->prepare(current.data(),candidate.data());
     }
     if (recursive)
-      surface->apply<true>(current.data(),candidate.data(),slot.data(),tau,cs2,x,u,force,info);
+      surface->apply<true>(current.data(),candidate.data(),slot.data(),tau,cs2,x,u,force,info,keep_bulk);
     else
-      surface->apply<false>(current.data(),candidate.data(),slot.data(),tau,cs2,x,u,force,info);
+      surface->apply<false>(current.data(),candidate.data(),slot.data(),tau,cs2,x,u,force,info,keep_bulk);
   }
   void solid_mask(std::uint8_t* out) const {
     if (surface) surface->mask(out);
@@ -496,6 +504,10 @@ const char* astra_les_set_surface(Flow* f, int n, const double* x, int nf, const
 const char* astra_les_set_cavity(Flow* f, int n, const double* x, int nf, const std::int64_t* faces,
                                   double* info) {
   return attempt([&] { f->set_surface(n,x,nf,faces,0,nullptr,info,true); });
+}
+const char* astra_les_set_cavity_volume(Flow* f, int n, const double* x, int nf, const std::int64_t* faces,
+                                        double* info, double bulk_tau) {
+  return attempt([&] { f->set_surface(n,x,nf,faces,0,nullptr,info,true,true,bulk_tau); });
 }
 const char* astra_les_trial_surface(Flow* f, double inflow, double gust, const double* x,
                                     const double* u, double* force, double* info) {

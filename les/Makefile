@@ -52,6 +52,7 @@ stability: all
 cavity: all
 	@mkdir -p "$(OUT)"
 	$(PYTHON) cavity_study.py --threads $(THREADS) --out "$(OUT)/cavity.json"
+	$(PYTHON) sphere_wave.py --threads $(THREADS) --out "$(OUT)/sphere.json"
 
 surface: all
 	$(PYTHON) -c 'import matplotlib.pyplot'

@@ -21,7 +21,8 @@ import numpy as np
 _ABI = 4
 _VERSION = 3  # checkpoint format
 _SURFACE_VERSION = 4  # excludes interior populations, requires a matching mesh
-_CAVITY_VERSION = 5  # excludes exterior populations, closed 3-D volume
+_CAVITY_VERSION = 5  # initial reference density and whole-cell fluctuations
+_VOLUME_VERSION = 6  # geometric volume times the mean density
 _STATE_FIELDS = 20  # 19 populations plus the last local SGS viscosity
 _PTR = ct.POINTER(ct.c_double)
 _INDEX_PTR = ct.POINTER(ct.c_int64)
@@ -64,6 +65,8 @@ def _library():
         bind("set_surface", err, obj, integer, _PTR, integer, _INDEX_PTR, integer, _INDEX_PTR, _PTR)
         if hasattr(lib, "astra_les_set_cavity"):
             bind("set_cavity", err, obj, integer, _PTR, integer, _INDEX_PTR, _PTR)
+        if hasattr(lib, "astra_les_set_cavity_volume"):
+            bind("set_cavity_volume", err, obj, integer, _PTR, integer, _INDEX_PTR, _PTR, real)
         bind("trial_surface", err, obj, real, real, _PTR, _PTR, _PTR, _PTR)
         bind("solid_mask", None, obj, _MASK_PTR)
         bind("surface_history", err, obj, _PTR, ct.c_size_t, integer)
@@ -320,6 +323,8 @@ class Flow:
         self._pending = None
         self._surface = self._pending_surface = None
         self._interior = False
+        self._interior_mass = None
+        self._bulk_tau = None
 
     @staticmethod
     def grid_bytes(shape, boundary="open"):
@@ -487,7 +492,18 @@ class Flow:
         """Whether this grid contains only the fluid inside a closed wall."""
         return self._interior
 
-    def set_surface(self, points, triangles, *, periodic_y=False, interior=False):
+    @property
+    def interior_mass(self):
+        """Mass quadrature of a sealed grid, or None for an exterior."""
+        return self._interior_mass
+
+    @property
+    def bulk_tau(self):
+        """Dimensionless trace relaxation time for sealed flow, else None."""
+        return self._bulk_tau
+
+    def set_surface(self, points, triangles, *, periodic_y=False, interior=False,
+                    interior_mass=None, bulk_tau=None):
         """Attach a sharp triangular wall at step zero.
 
         Supply points in metres and outward-wound zero-based triangle indices.
@@ -497,6 +513,12 @@ class Flow:
         With interior=True a single connected fluid volume lives INSIDE
         the outward-wound surface on a padded 3-D periodic background.
         This requires a separate Flow from any simultaneous exterior.
+        The default interior_mass="volume" integrates the mean density on
+        the enclosed volume. "reference" retains whole-cell fluctuations
+        about the initial density for comparisons with version 5 restarts.
+        For the volume rule bulk_tau controls isotropic stress relaxation.
+        Its default is 1. Reducing it decreases acoustic damping and can
+        destabilize poorly resolved flow. Verify before using it in FSI.
         """
         with self._lock:
             self._ensure_open()
@@ -510,8 +532,25 @@ class Flow:
                 raise ValueError("interior must be boolean")
             if interior and (self.config.boundary != "periodic" or self.shape[1] == 1):
                 raise ValueError("interior needs a closed 3-D wall on a periodic background")
-            if interior and not hasattr(self._lib, "astra_les_set_cavity"):
-                raise RuntimeError("Interior walls require rebuilding ASTRA LES and restarting Python")
+            if interior:
+                if bulk_tau is None:
+                    bulk_tau = 1.
+                if (isinstance(bulk_tau, (bool, np.bool_)) or
+                        not isinstance(bulk_tau, (float, int, np.floating, np.integer)) or
+                        not .5 < bulk_tau <= 1.):
+                    raise ValueError("require 0.5 < bulk_tau <= 1 for a sealed volume")
+                bulk_tau = float(bulk_tau)
+                if interior_mass is None:
+                    interior_mass = "volume"
+                if not isinstance(interior_mass, str) or interior_mass not in ("volume", "reference"):
+                    raise ValueError("interior_mass must be 'volume' or 'reference'")
+                if interior_mass == "reference" and bulk_tau != 1.:
+                    raise ValueError("variable bulk_tau requires the volume mass rule")
+                api = "astra_les_set_cavity" + ("_volume" if interior_mass == "volume" else "")
+                if not hasattr(self._lib, api):
+                    raise RuntimeError("Interior walls require rebuilding ASTRA LES and restarting Python")
+            elif interior_mass is not None or bulk_tau is not None:
+                raise ValueError("interior_mass and bulk_tau require interior=True")
             if not isinstance(periodic_y, (bool, np.bool_)) or periodic_y != (self.shape[1] == 1):
                 raise ValueError("periodic_y=True is required exactly for one-plane y sections")
             n = _integer(len(points), "surface vertices", 4, (2**31-1)//3)
@@ -521,13 +560,16 @@ class Flow:
             info = np.empty(14)
             if interior:
                 _cavity_topology(n, faces)
-                _check(self._lib.astra_les_set_cavity(self._handle, n, _ptr(x), len(faces),
-                                                      faces.ctypes.data_as(_INDEX_PTR), _ptr(info)))
+                extra = (bulk_tau,) if interior_mass == "volume" else ()
+                _check(getattr(self._lib, api)(self._handle, n, _ptr(x), len(faces),
+                                               faces.ctypes.data_as(_INDEX_PTR), _ptr(info), *extra))
             else:
                 _check(self._lib.astra_les_set_surface(self._handle, n, _ptr(x), len(faces),
                                                        faces.ctypes.data_as(_INDEX_PTR), len(pairs),
                                                        pairs.ctypes.data_as(_INDEX_PTR), _ptr(info)))
             self._interior = bool(interior)
+            self._interior_mass = interior_mass
+            self._bulk_tau = bulk_tau
             self._surface = (positions, faces, bool(periodic_y))
             self._last = self._surface_diagnostics(0, np.zeros((n, 3)), info)
 
@@ -644,8 +686,11 @@ class Flow:
             arrays = {}
             if self._surface is not None:
                 p, t, periodic_y = self._surface
-                data.update(version=_CAVITY_VERSION if self.interior else _SURFACE_VERSION,
-                            periodic_y=periodic_y)
+                version = {None: _SURFACE_VERSION, "reference": _CAVITY_VERSION,
+                           "volume": _VOLUME_VERSION}[self.interior_mass]
+                data.update(version=version, periodic_y=periodic_y)
+                if version == _VOLUME_VERSION:
+                    data["bulk_tau"] = self.bulk_tau
                 history = np.empty(self._last["links"]+1)
                 _check(self._lib.astra_les_surface_history(self._handle, _ptr(history), history.size, 0))
                 arrays.update(surface_points=p, surface_triangles=t, surface_history=history)
@@ -663,7 +708,7 @@ class Flow:
         """Restore a trusted local restart including all non-equilibrium populations."""
         with np.load(path, allow_pickle=False) as data:
             meta = json.loads(str(data["metadata"].item()))
-            if meta["version"] not in (_VERSION, _SURFACE_VERSION, _CAVITY_VERSION):
+            if meta["version"] not in (_VERSION, _SURFACE_VERSION, _CAVITY_VERSION, _VOLUME_VERSION):
                 raise ValueError("unsupported ASTRA LES checkpoint version")
             config = meta["config"]
             shape = _shape(config["shape"])
@@ -672,10 +717,13 @@ class Flow:
                 config["threads"] = threads
             flow = cls(**config)
             try:
-                sharp = meta["version"] in (_SURFACE_VERSION, _CAVITY_VERSION)
+                sharp = meta["version"] != _VERSION
                 if sharp:
+                    rule = {_CAVITY_VERSION: "reference", _VOLUME_VERSION: "volume"}.get(meta["version"])
                     flow.set_surface(data["surface_points"], data["surface_triangles"],
-                                     periodic_y=meta["periodic_y"], interior=meta["version"] == _CAVITY_VERSION)
+                                     periodic_y=meta["periodic_y"], interior=rule is not None,
+                                     interior_mass=rule, bulk_tau=meta["bulk_tau"]
+                                     if rule == "volume" else None)
                     history = _array(data["surface_history"], (flow._last["links"]+1,),
                                      "surface_history")
                     _check(flow._lib.astra_les_surface_history(flow._handle, _ptr(history),
