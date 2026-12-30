@@ -1,6 +1,8 @@
 # ASTRA
 
-ASTRA is a finite-volume aerodynamics code for Apple Silicon. Build geometry from airfoil coordinates or IGES surfaces, generate point-matched structured meshes, then solve steady incompressible or compressible RANS on the CPU or Metal GPU. The same workflow covers a 2-D airfoil, a swept wing and a transport aircraft with a horizontal tail.
+ASTRA is an aerodynamics code for Apple Silicon. Build geometry from airfoil coordinates or IGES surfaces, generate point-matched structured meshes, then solve steady incompressible or compressible RANS with finite volumes on the CPU or Metal GPU. The same workflow covers a 2-D airfoil, a swept wing and a transport aircraft with a horizontal tail.
+
+The optional [physical-time LES engine](les/README.md) resolves unsteady low-Mach flow on a uniform 3-D Cartesian lattice. Its CPU interface exchanges moving-wall positions, velocities and integrated reactions with a structural solver. Run `make les` to build it or `make check-les` for its short verification suite. The Python interface needs NumPy.
 
 ![Surface pressure coefficient on the NASA Common Research Model at Mach 0.85](docs/results/display_front.svg)
 
@@ -64,4 +66,4 @@ See the [validation record](docs/validation.md), [check table](docs/results/chec
 
 The [ONERA M6 study at 6.06°](docs/m6_a606.md) compares 271 measured pressures on three meshes. Increasing the SSTm coefficient from 0.31 to 0.355 reduced pressure error by more than 60% on the two grids with converged pairs. One of the six runs reached its iteration limit with steady forces and unconverged residuals. A [separate continuation](docs/m6_a606.md#separate-continuation-of-the-stalled-fine-case) converged, with little change in the pressure error.
 
-ASTRA covers single-phase steady flow. Its case files do not model engines, a vertical tail, structural deformation or conjugate heat transfer.
+The single-phase steady solver's case files do not model engines, a vertical tail, structural deformation or conjugate heat transfer. The separate LES engine accepts imposed or externally coupled wall motion and has its own limits and tests. The steady aircraft validation does not transfer to unsteady LES.

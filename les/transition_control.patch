@@ -1,0 +1,21 @@
+--- a/les/surface.h
++++ b/les/surface.h
+@@ -276,2 +276,2 @@
+-        // If both nodes were fluid, mix the old free propagation with the
+-        // new reflection. This includes an endpoint being covered now.
++        // If both nodes stay exterior, a fresh interception of both faces
++        // of a thin feature gets half a step of free propagation.
+@@ -280 +280,2 @@
+-        else if (old!=-2 && committed->label(grid,id+grid.offset[d])!=-2)
++        else if (old!=-2 && skin.label(grid,id+grid.offset[d])!=-2 &&
++                 committed->label(grid,id+grid.offset[d])!=-2)
+@@ -290,3 +291,3 @@
+-      // Symmetric release. If both sites are fluid now, blend the last
+-      // reflection with free propagation from a surviving or refilled site.
+-      // Transfer exactly the difference from free-stream momentum.
++      // Symmetric release. When both sites remain exterior, blend the last
++      // reflected population with free streaming on the first unobstructed
++      // step. Transfer exactly the difference from free-stream momentum.
+@@ -299 +300 @@
+-        if (skin.label(grid,other)==-2) continue;
++        if (committed->label(grid,other)==-2 || skin.label(grid,other)==-2) continue;

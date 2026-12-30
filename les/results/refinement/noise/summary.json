@@ -1,0 +1,308 @@
+{
+  "case": "noise",
+  "seconds": 17.838922916999998,
+  "sha256": {
+    "Makefile": "dd6968b06c758097ed2a09ddb205ee18084c37fb83fcd3d9c4a4feac431cecee",
+    "astra_les.py": "5b91fe5d32863e6bea2185c903fa6c57abc0288d0816f6cb2f43eb5558e51d10",
+    "refined_les.py": "8ec07dd420bd0c86897ca1b7e88272e69c35f5d45a2bf18f9fde89b2274d4f17",
+    "flow.cpp": "f1c90d6a3f550daaf51a966acf92ffedb93eab19bcff582fde54d439d1f627b1",
+    "lattice.h": "adc8c27153b4ed52b60e19701711b8bb5b3c7e5d2fd2f51bdcb0cb9eadee8df7",
+    "radiation.h": "b0cc6536ecbb732709d7d35d9962ecf93c39de1d18d7fbafb52f06972e703eed",
+    "reflux.h": "fb9e1832469c01180e80d02efe22d92ba2a354f5c7e50a71c29c874f687ab617",
+    "refinement.h": "1b828f4963af8ac9bc38a331e36f7a2e179a42a4539e4312ebc2b38ba45a5822",
+    "trace.h": "506b135f7d24c385d4e835bcba10de21302516263cbc4833595c852c836681fa",
+    "skin.h": "11f01d4a21bcfcbfcfd9827e91431f5a15a2677e75f91ce9315fb04d1872e74c",
+    "surface.h": "2d1f4fd296e31b70927961d7e51ee9800c7dba3ac1555d802b20af00fe0c2afb",
+    "surface_study.py": "dea746952acaeb62553e3626196ec6c8de629ddf2917728d64d6d779feedebbb",
+    "refinement_study.py": "b8d454ba515818e6659f214653ccbab30b00a1c300dd813f71765671c649decc",
+    "refinement_gust.py": "bc337dd0c3d836b5d8f0d9ec6cc2fa8100d809d5b4dc898a477f0b6fc4d53d3d",
+    "build/libastra_les.so": "b29c9370b597aee9adb2acc8635d6f93504e9996b244186598b799a55f84590d"
+  },
+  "results": [
+    {
+      "options": {
+        "shape": [
+          40,
+          32,
+          32
+        ],
+        "dx": 1.0,
+        "dt": 1.0,
+        "rho": 1.0,
+        "nu": 2e-05,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "origin": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "cs": 0.16,
+        "boundary": "periodic",
+        "ib_iterations": 3,
+        "threads": 1,
+        "ramp_steps": 0,
+        "gust_amplitude": 0.0,
+        "gust_frequency": 0.0,
+        "gust_cycles": 0,
+        "collision": "recursive",
+        "fine_box": [
+          [
+            6,
+            6,
+            6
+          ],
+          [
+            32,
+            24,
+            24
+          ]
+        ]
+      },
+      "samples": [
+        {
+          "step": 0,
+          "peak_speed_delta": 4.119907882047854e-05,
+          "peak_pressure": 2.4995014474097722e-05,
+          "mass_fraction": 0.0,
+          "impulse_fraction": 0.0
+        },
+        {
+          "step": 2,
+          "peak_speed_delta": 1.9545774769169624e-05,
+          "peak_pressure": 1.1412403086959639e-05,
+          "mass_fraction": 0.0,
+          "impulse_fraction": 2.548915239767665e-19
+        },
+        {
+          "step": 20,
+          "peak_speed_delta": 1.5711873950372146e-05,
+          "peak_pressure": 4.025221620795882e-06,
+          "mass_fraction": -3.3306690738754696e-16,
+          "impulse_fraction": 6.466751137801348e-19
+        },
+        {
+          "step": 100,
+          "peak_speed_delta": 1.1291056726620108e-05,
+          "peak_pressure": 1.3184761527747686e-06,
+          "mass_fraction": -2.1094237467877974e-15,
+          "impulse_fraction": 1.189304353126674e-18
+        },
+        {
+          "step": 300,
+          "peak_speed_delta": 9.513080549303296e-06,
+          "peak_pressure": 5.554840695938996e-07,
+          "mass_fraction": -5.995204332975845e-15,
+          "impulse_fraction": 2.267130843340268e-18
+        },
+        {
+          "step": 1000,
+          "peak_speed_delta": 8.498758790936748e-06,
+          "peak_pressure": 2.518381986652921e-07,
+          "mass_fraction": -2.042810365310288e-14,
+          "impulse_fraction": 4.3648988816479875e-18
+        },
+        {
+          "step": 2000,
+          "peak_speed_delta": 8.288759184493322e-06,
+          "peak_pressure": 1.8058509857847108e-07,
+          "mass_fraction": -4.085620730620576e-14,
+          "impulse_fraction": 6.36501075456391e-18
+        }
+      ]
+    },
+    {
+      "options": {
+        "shape": [
+          40,
+          32,
+          32
+        ],
+        "dx": 1.0,
+        "dt": 1.0,
+        "rho": 1.0,
+        "nu": 2e-05,
+        "velocity": [
+          0.06,
+          0.0,
+          0.0
+        ],
+        "origin": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "cs": 0.16,
+        "boundary": "periodic",
+        "ib_iterations": 3,
+        "threads": 1,
+        "ramp_steps": 0,
+        "gust_amplitude": 0.0,
+        "gust_frequency": 0.0,
+        "gust_cycles": 0,
+        "collision": "recursive",
+        "fine_box": [
+          [
+            6,
+            6,
+            6
+          ],
+          [
+            32,
+            24,
+            24
+          ]
+        ]
+      },
+      "samples": [
+        {
+          "step": 0,
+          "peak_speed_delta": 4.119907882046275e-05,
+          "peak_pressure": 2.499501447417174e-05,
+          "mass_fraction": 0.0,
+          "impulse_fraction": 0.0
+        },
+        {
+          "step": 2,
+          "peak_speed_delta": 1.943857052885689e-05,
+          "peak_pressure": 1.1522711374019796e-05,
+          "mass_fraction": 0.0,
+          "impulse_fraction": 3.330670106412353e-16
+        },
+        {
+          "step": 20,
+          "peak_speed_delta": 1.5061814196814348e-05,
+          "peak_pressure": 4.0508940441682144e-06,
+          "mass_fraction": -3.3306690738754696e-16,
+          "impulse_fraction": 8.881825588166447e-17
+        },
+        {
+          "step": 100,
+          "peak_speed_delta": 1.1774831491243396e-05,
+          "peak_pressure": 1.366550966238241e-06,
+          "mass_fraction": -1.9984014443252818e-15,
+          "impulse_fraction": 1.6653724383385337e-16
+        },
+        {
+          "step": 300,
+          "peak_speed_delta": 8.177480945143013e-06,
+          "peak_pressure": 5.986939380179616e-07,
+          "mass_fraction": -5.88418203051333e-15,
+          "impulse_fraction": 2.2205944595203077e-16
+        },
+        {
+          "step": 1000,
+          "peak_speed_delta": 6.8163586273084255e-06,
+          "peak_pressure": 2.425869308764206e-07,
+          "mass_fraction": -1.9206858326015208e-14,
+          "impulse_fraction": 1.2545636295934796e-15
+        },
+        {
+          "step": 2000,
+          "peak_speed_delta": 5.4261937347059005e-06,
+          "peak_pressure": 1.3065663014473944e-07,
+          "mass_fraction": -3.852473895449293e-14,
+          "impulse_fraction": 1.5432129765261559e-15
+        }
+      ]
+    },
+    {
+      "options": {
+        "shape": [
+          40,
+          32,
+          32
+        ],
+        "dx": 1.0,
+        "dt": 1.0,
+        "rho": 1.0,
+        "nu": 2e-05,
+        "velocity": [
+          0.048,
+          0.02,
+          -0.016
+        ],
+        "origin": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "cs": 0.16,
+        "boundary": "periodic",
+        "ib_iterations": 3,
+        "threads": 1,
+        "ramp_steps": 0,
+        "gust_amplitude": 0.0,
+        "gust_frequency": 0.0,
+        "gust_cycles": 0,
+        "collision": "recursive",
+        "fine_box": [
+          [
+            6,
+            6,
+            6
+          ],
+          [
+            32,
+            24,
+            24
+          ]
+        ]
+      },
+      "samples": [
+        {
+          "step": 0,
+          "peak_speed_delta": 4.119907882047663e-05,
+          "peak_pressure": 2.499501447417174e-05,
+          "mass_fraction": 0.0,
+          "impulse_fraction": 0.0
+        },
+        {
+          "step": 2,
+          "peak_speed_delta": 1.9382410338573963e-05,
+          "peak_pressure": 1.1580226314089614e-05,
+          "mass_fraction": 0.0,
+          "impulse_fraction": 1.476273512314432e-16
+        },
+        {
+          "step": 20,
+          "peak_speed_delta": 1.4010669944098525e-05,
+          "peak_pressure": 4.2558881345374404e-06,
+          "mass_fraction": -3.3306690738754696e-16,
+          "impulse_fraction": 1.6664910607518894e-16
+        },
+        {
+          "step": 100,
+          "peak_speed_delta": 9.752514468330808e-06,
+          "peak_pressure": 1.4109141308245772e-06,
+          "mass_fraction": -1.9984014443252818e-15,
+          "impulse_fraction": 6.370556312116301e-16
+        },
+        {
+          "step": 300,
+          "peak_speed_delta": 8.032905741275215e-06,
+          "peak_pressure": 6.018953247292439e-07,
+          "mass_fraction": -5.88418203051333e-15,
+          "impulse_fraction": 5.426340698894934e-16
+        },
+        {
+          "step": 1000,
+          "peak_speed_delta": 6.289345807784785e-06,
+          "peak_pressure": 2.726664430537558e-07,
+          "mass_fraction": -1.9761969838327786e-14,
+          "impulse_fraction": 1.3096282937488542e-15
+        },
+        {
+          "step": 2000,
+          "peak_speed_delta": 4.967478924151891e-06,
+          "peak_pressure": 1.2345170733822167e-07,
+          "mass_fraction": -3.941291737419306e-14,
+          "impulse_fraction": 1.835836172616088e-15
+        }
+      ]
+    }
+  ]
+}

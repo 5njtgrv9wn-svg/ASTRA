@@ -1,0 +1,129 @@
+{
+  "case": "pulse2",
+  "seconds": 1.476385833,
+  "sha256": {
+    "Makefile": "dd6968b06c758097ed2a09ddb205ee18084c37fb83fcd3d9c4a4feac431cecee",
+    "astra_les.py": "5b91fe5d32863e6bea2185c903fa6c57abc0288d0816f6cb2f43eb5558e51d10",
+    "refined_les.py": "8ec07dd420bd0c86897ca1b7e88272e69c35f5d45a2bf18f9fde89b2274d4f17",
+    "flow.cpp": "f1c90d6a3f550daaf51a966acf92ffedb93eab19bcff582fde54d439d1f627b1",
+    "lattice.h": "adc8c27153b4ed52b60e19701711b8bb5b3c7e5d2fd2f51bdcb0cb9eadee8df7",
+    "radiation.h": "b0cc6536ecbb732709d7d35d9962ecf93c39de1d18d7fbafb52f06972e703eed",
+    "reflux.h": "fb9e1832469c01180e80d02efe22d92ba2a354f5c7e50a71c29c874f687ab617",
+    "refinement.h": "1b828f4963af8ac9bc38a331e36f7a2e179a42a4539e4312ebc2b38ba45a5822",
+    "trace.h": "506b135f7d24c385d4e835bcba10de21302516263cbc4833595c852c836681fa",
+    "skin.h": "11f01d4a21bcfcbfcfd9827e91431f5a15a2677e75f91ce9315fb04d1872e74c",
+    "surface.h": "2d1f4fd296e31b70927961d7e51ee9800c7dba3ac1555d802b20af00fe0c2afb",
+    "surface_study.py": "dea746952acaeb62553e3626196ec6c8de629ddf2917728d64d6d779feedebbb",
+    "refinement_study.py": "b8d454ba515818e6659f214653ccbab30b00a1c300dd813f71765671c649decc",
+    "refinement_gust.py": "bc337dd0c3d836b5d8f0d9ec6cc2fa8100d809d5b4dc898a477f0b6fc4d53d3d",
+    "build/libastra_les.so": "b29c9370b597aee9adb2acc8635d6f93504e9996b244186598b799a55f84590d"
+  },
+  "results": {
+    "out": {
+      "options": {
+        "shape": [
+          768,
+          1,
+          8
+        ],
+        "dx": 0.5,
+        "dt": 0.5,
+        "rho": 1.0,
+        "nu": 2.4e-05,
+        "velocity": [
+          0.06,
+          0.0,
+          0.0
+        ],
+        "cs": 0.16,
+        "collision": "recursive",
+        "boundary": "periodic",
+        "threads": 1
+      },
+      "fine_box": [
+        [
+          224,
+          0,
+          0
+        ],
+        [
+          544,
+          0,
+          7
+        ]
+      ],
+      "steps": 576,
+      "mass_fraction": 1.2138359167270732e-14,
+      "impulse_fraction": 1.5172948959088415e-15,
+      "peak_overlap_Pa": 8.268998893020314e-09,
+      "peak_overlap_m_s": 4.604502877592065e-08,
+      "peak_flux_correction_kg": 4.661928239280133e-08,
+      "relative_l2_velocity": 0.0030161880512820254,
+      "relative_l2_pressure": 0.0030515858782713128,
+      "direction": "out",
+      "gaussian_width_m": 10.0,
+      "centre_m": 192,
+      "incident_probe_m": 232,
+      "transmitted_probe_m": 324,
+      "uniform_minus_fraction": 1.8536700839475406e-05,
+      "refined_minus_fraction": 0.000400807444003424,
+      "reflected_fraction": 0.0004007024923517551,
+      "transmitted_peak_change": 0.0008374385149325647,
+      "delay_s": 0.03051311996551931,
+      "transmitted_relative_l2": 0.0017776386308947065
+    },
+    "in": {
+      "options": {
+        "shape": [
+          768,
+          1,
+          8
+        ],
+        "dx": 0.5,
+        "dt": 0.5,
+        "rho": 1.0,
+        "nu": 2.4e-05,
+        "velocity": [
+          0.06,
+          0.0,
+          0.0
+        ],
+        "cs": 0.16,
+        "collision": "recursive",
+        "boundary": "periodic",
+        "threads": 1
+      },
+      "fine_box": [
+        [
+          224,
+          0,
+          0
+        ],
+        [
+          544,
+          0,
+          7
+        ]
+      ],
+      "steps": 576,
+      "mass_fraction": 1.0954129006428167e-14,
+      "impulse_fraction": 3.2011221589730962e-15,
+      "peak_overlap_Pa": 4.216140821651966e-08,
+      "peak_overlap_m_s": 7.165235690193006e-08,
+      "peak_flux_correction_kg": 3.3578697787584044e-08,
+      "relative_l2_velocity": 0.0024756340381761875,
+      "relative_l2_pressure": 0.002391248865081976,
+      "direction": "in",
+      "gaussian_width_m": 10.0,
+      "centre_m": 40,
+      "incident_probe_m": 76,
+      "transmitted_probe_m": 164,
+      "uniform_minus_fraction": 5.081335780135155e-06,
+      "refined_minus_fraction": 0.00033432531784441047,
+      "reflected_fraction": 0.00033437275231027076,
+      "transmitted_peak_change": -0.0015770600564869452,
+      "delay_s": 0.0397878192698613,
+      "transmitted_relative_l2": 0.0025462576249432128
+    }
+  }
+}
