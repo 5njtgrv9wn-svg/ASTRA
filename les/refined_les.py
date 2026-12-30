@@ -59,7 +59,7 @@ class RefinedConfig(Config):
 
 
 @dataclass(frozen=True)
-class _LinearRefinedConfig(RefinedConfig):
+class _MarkerRefinedConfig(RefinedConfig):
     marker_kernel: str = "linear"
 
 
@@ -109,7 +109,9 @@ class RefinedFlow:
     def __init__(self, shape, dx, dt, rho, nu, velocity=(0., 0., 0.),
                  origin=(0., 0., 0.), cs=0.16, boundary="open", ib_iterations=3, threads=1,
                  ramp_steps=0, gust_amplitude=0., gust_frequency=0., gust_cycles=0,
-                 collision="regularized", marker_kernel="roma", *, fine_box):
+                 collision="regularized", marker_kernel="roma", *, fine_box, sgs="smagorinsky", cw=None):
+        if sgs != "smagorinsky" or cw is not None:
+            raise ValueError("RefinedFlow supports Smagorinsky only. WALE requires a uniform grid")
         shape = _shape(shape)
         limits, fine, coarse, self._cut = _layout(shape, boundary, fine_box)
         self._lib = _refined_library()
@@ -126,7 +128,7 @@ class RefinedFlow:
             c = self._coarse.config
             public = asdict(c)
             public.update(shape=shape, dx=dx, dt=dt, ramp_steps=ramp_steps, fine_box=limits)
-            config = _LinearRefinedConfig if c.marker_kernel == "linear" else RefinedConfig
+            config = RefinedConfig if c.marker_kernel == "roma" else _MarkerRefinedConfig
             self._config = config(**public)
             self._low = limits[0]
             self._valid = tuple(slice(2, -2) if cut else slice(None) for cut in self._cut)
@@ -171,11 +173,13 @@ class RefinedFlow:
                 tuple(b-2*cut for b, cut in zip(hi, self._cut)))
 
     @staticmethod
-    def grid_bytes(shape, boundary="open", *, fine_box):
+    def grid_bytes(shape, boundary="open", *, fine_box, sgs="smagorinsky"):
         """Estimate native storage, allowing 2x vector capacity for interface lists.
 
         Excludes temporary fields, Python, marker and sharp-surface allocations.
         """
+        if sgs != "smagorinsky":
+            raise ValueError("WALE requires a uniform grid")
         _, fine, coarse, cut = _layout(_shape(shape), boundary, fine_box)
         grids = Flow.grid_bytes(coarse, boundary) + Flow.grid_bytes(fine, "periodic")
         incoming = (math.prod(n-2*d for n, d in zip(fine, cut)) -

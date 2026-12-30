@@ -75,13 +75,20 @@ class RadiationOutlet {
 
   bool enabled() const { return plane!=0; }
 
-  void update(const double* current, double* candidate, Index n, bool recursive) {
+  // The face state depends only on committed populations. A closure
+  // requiring velocity gradients can use it before the inner collision.
+  void propagate(const double* current, Index n, V* velocity=nullptr) {
     for (Index i=0; i<plane; ++i) {
       const Index site = n-plane+i;
       a[i] = normal(macro(current,n,site),macro(current,n,site-plane));
     }
     transverse(a.data(),b.data());
     transverse(b.data(),a.data());
+    if (velocity)
+      for (Index i=0; i<plane; ++i) velocity[n-plane+i] = a[i].u;
+  }
+
+  void reconstruct(double* candidate, Index n, bool recursive) const {
     for (Index i=0; i<plane; ++i) {
       const Index site = n-plane+i, inner = site-plane;
       const Macro face{std::exp(a[i].q/c),a[i].u};
@@ -96,6 +103,11 @@ class RadiationOutlet {
         third_change(candidate+inner,n,{r,u},face).add(candidate+site,n);
       candidate[Q*n+site] = candidate[Q*n+inner];
     }
+  }
+
+  void update(const double* current, double* candidate, Index n, bool recursive) {
+    propagate(current,n);
+    reconstruct(candidate,n,recursive);
   }
 };
 

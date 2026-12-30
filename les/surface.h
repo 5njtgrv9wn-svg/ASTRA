@@ -3,6 +3,7 @@
 // is reusable across FSI iterations, including trials with different active sites.
 #pragma once
 #include "skin.h"
+#include "wale.h"
 #include <memory>
 #include <utility>
 
@@ -21,6 +22,7 @@ class Surface {
   std::shared_ptr<Geometry> committed, trial;
   std::vector<Record> records;
   std::vector<V> velocity;
+  std::vector<V> corrected;  // WALE velocities for the trial's modified incoming populations
   std::vector<Pop> refill, released;
   std::vector<double> reflections, previous;
   double reference = 1., cavity_density = 1.;
@@ -124,6 +126,7 @@ class Surface {
     std::fill_n(out,grid.size,std::uint8_t(0));
     for (int site : committed->solid) out[site]=1;
   }
+  bool provisional(int id) const { return committed->label(grid,id)!=-1; }
   void counts(const Geometry& skin, double* info) const {
     std::fill_n(info,14,0.);
     info[0]=double(skin.cut.size());
@@ -190,7 +193,8 @@ class Surface {
 
   template<bool recursive>
   void apply(const double* current, double* predictor, int* slot, double tau, double cs2,
-             const double* x, const double* u, double* force, double* info, double keep_bulk=0.) {
+             const double* x, const double* u, double* force, double* info, double keep_bulk=0.,
+             double cw2=0., const V* streamed=nullptr) {
     geometry(x,u);
     const auto& skin = *trial;
     const Index n = grid.size;
@@ -355,9 +359,8 @@ class Surface {
     Incoming a;
     Pop f;
     for (int d=0; d<Q; ++d) a.p[d]=&f[d];
-    for (const Record& rec : records) {
+    const auto incoming = [&](const Record& rec) {
       const int id=rec.site;
-      if (rec.cut==-2) { blank(predictor,n,id); continue; }
       const Cut* cell = rec.cut<0?nullptr:&skin.cut[rec.cut];
       f[0] = population(id,0)+(cell?correction:0.);
       for (int q=1; q<Q; ++q) {
@@ -365,8 +368,63 @@ class Surface {
         f[q] = k<0?population(id-grid.offset[q],q):reflections[k];
         if (rec.open>=0) f[q]+=released[rec.open][q];
       }
-      const unsigned bad = keep_bulk==0. ? collide<recursive>(a,predictor+id,n,0,0,0,tau,cs2)
-          : collide<recursive,false,true>(a,predictor+id,n,0,0,0,tau,cs2,keep_bulk);
+      return cell;
+    };
+
+    const int changed = int(records.size());
+    if (cw2>0.) {
+      // Former solid and cut sites must be blanked, refilled, released or
+      // recut. The free predictor may have crossed an old wall here.
+      for (const auto& cell : committed->cut) if (slot[cell.site]<0)
+        throw std::runtime_error("unresolved WALE wall transition");
+      corrected.resize(changed);
+      for (int i=0; i<changed; ++i) {
+        if (records[i].cut==-2) continue;
+        const int id=records[i].site;
+        incoming(records[i]);
+        const auto state = macro(f.data(),1,0);
+        if (!valid(state.rho,state.u)) throw std::runtime_error("WALE wall velocity outside low-Mach limits");
+        corrected[i] = state.u;
+        // One face ring is sufficient: collision preserves the first
+        // moments. The ring also participates in the sparse trial undo.
+        for (int d=1; d<=6; ++d) {
+          const int other=id+grid.offset[d];
+          remember(other,skin.label(grid,other),predictor,slot);
+        }
+      }
+    }
+
+    for (const Record& rec : records) {
+      const int id=rec.site;
+      if (rec.cut==-2) { blank(predictor,n,id); continue; }
+      const Cut* cell = incoming(rec);
+      unsigned bad;
+      if (cw2>0.) {
+        // Intercept the stencil at the actual cut even when the other
+        // endpoint is fluid (a wall thinner than one lattice interval).
+        struct Sample { V u; double distance; };
+        const auto sample = [&](int d) -> Sample {
+          const int k = cell ? cell->link[d] : -1;
+          if (k>=0) {
+            const auto& link = skin.links[k];
+            return {link.foot.interpolate(mesh.faces,velocity.data()),link.fraction};
+          }
+          const int other=id+grid.offset[d], i=slot[other];
+          if (i>=0 && records[i].cut==-2) throw std::runtime_error("missing WALE wall link");
+          return {i>=0 && i<changed ? corrected[i] : streamed[other],1.};
+        };
+        const auto derivative = [&](int d) {
+          const auto plus=sample(d), minus=sample(d+1);
+          const double length=plus.distance+minus.distance;
+          if (!(length>1.e-8)) throw std::runtime_error("vanishing WALE stencil. Refine the wall gap");
+          return (plus.u-minus.u)*(1./length);
+        };
+        const double eddy = wale::viscosity(derivative(1),derivative(3),derivative(5),cw2);
+        bad = wale::relax<recursive>(a,predictor+id,n,0,0,0,tau,eddy);
+      } else {
+        bad = keep_bulk==0. ? collide<recursive>(a,predictor+id,n,0,0,0,tau,cs2)
+            : collide<recursive,false,true>(a,predictor+id,n,0,0,0,tau,cs2,keep_bulk);
+      }
       if (bad)
         throw std::runtime_error("sharp-wall step outside low-Mach limits. Refine the grid or reduce dt/dx");
     }

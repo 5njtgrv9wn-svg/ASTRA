@@ -6,7 +6,9 @@ The tables below use `collision="regularized"`. See [short-wave stability and re
 
 ## What the short tests exercise
 
-`make check-les` passed 50 tests. A moving face within 3 × 10⁻¹⁰ lattice spacings of an integer plane exercises the [refill rule](SURFACE.md#refill-mass-and-momentum) in a one-plane section and a three-dimensional box with both collision rules. The checks cover co-moving equilibrium, zero net load, mask transitions, trial rollback and rejection of a separate unresolved gap. The lattice is checked against an independent NumPy implementation with a different direction order, full stress tensors and a fixed-point SGS update. The suite compares open and periodic cases with and without the closure and checks channel reflections, inlet profiles and wall clearances. The radiation boundary tests compare to a matrix form of characteristic flux splitting, check acoustic decay and verify recovery after a ramp. Additional checks cover a ramped inlet and gust cutoff, committed probes, recovery after a failed trial, identical repeated trials, restart on a different thread count, quadrature splitting, conservative force and torque transfer, and a periodic multi-step momentum balance with moving markers. See the [tests and numerical tolerances](test_les.py).
+`make check-les` passed 64 tests. The marker tests check the first four moments, interaction of two nearby markers as they cross the grid, restarts with all three kernels under WALE and recovery after rejecting a trial near the domain edge. A moving face within 3 × 10⁻¹⁰ lattice spacings of an integer plane exercises the [refill rule](SURFACE.md#refill-mass-and-momentum) in a one-plane section and a three-dimensional box with both collision rules. The checks cover co-moving equilibrium, zero net load, mask transitions, trial rollback and rejection of a separate unresolved gap. The lattice is checked against an independent NumPy implementation with a different direction order, full stress tensors and a fixed-point SGS update. The suite compares open and periodic cases with and without the closure and checks channel reflections, inlet profiles and wall clearances. The radiation boundary tests compare to a matrix form of characteristic flux splitting, check acoustic decay and verify recovery after a ramp. Additional checks cover a ramped inlet and gust cutoff, committed probes, recovery after a failed trial, identical repeated trials, restart on a different thread count, quadrature splitting, conservative force and torque transfer, and a periodic multi-step momentum balance with moving markers. See the [tests and numerical tolerances](test_les.py).
+
+The [eleven WALE checks](test_wale.py) cover the SI tensor law, both collision rules, the cubic near-wall limit, thin and moving surfaces, rollback, restart and unsupported configurations. The [WALE study](WALE.md) compares oscillating shear, rotating walls and three-dimensional vortex decay.
 
 The [eight sealed-volume tests](test_cavity.py) check pressure virtual work on opposite faces of a wall, cylinder decay, spherical acoustics, box compression, translation, rollback and restart, connectivity and invalid geometry. The [cavity study](CAVITY.md) gives the analytical derivations and refinement results. An additional 13 [two-level tests](test_refinement.py) run with `make -C les check-refinement`.
 
@@ -53,14 +55,16 @@ Both faces contribute. The reference force amplitude is 0.141497 Pa. The last of
 
 Repeat the same periodic sheet at normal displacements $0$, $h/4$ and $h/2$ from a lattice plane. Shift the analytical profile with the sheet and use the same spacing, step, motion, viscosity and one forcing pass. The following are relative **complex force errors** with the standard collision. [All offsets and velocity errors](results/marker_sheet.csv) · [Recursive collision](results/recursive/marker_sheet.csv)
 
-| Sites across gap | Roma, aligned | Linear, aligned | Linear, ¼ cell | Either, ½ cell |
-| ---: | ---: | ---: | ---: | ---: |
-| 12 | 48.48% | 15.63% | 36.67% | 45.03% |
-| 24 | 23.97% | 8.09% | 18.37% | 22.13% |
-| 48 | 11.92% | 4.11% | 9.19% | 10.97% |
-| 96 | 5.94% | 2.07% | 4.60% | 5.46% |
+| Sites across gap | Roma, aligned | Linear, aligned | Linear, ¼ cell | Roma or linear, ½ cell | Bao, aligned | Bao, ¼ cell | Bao, ½ cell |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 12 | 48.48% | 15.63% | 36.67% | 45.03% | 61.33% | 61.25% | 61.16% |
+| 24 | 23.97% | 8.09% | 18.37% | 22.13% | 29.80% | 29.77% | 29.74% |
+| 48 | 11.92% | 4.11% | 9.19% | 10.97% | 14.69% | 14.68% | 14.66% |
+| 96 | 5.94% | 2.07% | 4.60% | 5.46% | 7.29% | 7.29% | 7.28% |
 
-Linear aligned transfer reduced the force error at 24 sites to 8.09%. A quarter-cell shift took it back above the 15% target. The peak final slip over all sampled steps and offsets was below $5\times10^{-15}$ m/s. The same refinement trends hold with recursive collision. The difference between kernels depends on alignment, even though the [discrete force and power balances](METHOD.md#immersed-projection) hold for both. For moving boundaries measure the response across offsets and through actual grid crossings.
+Linear aligned transfer reduced the force error at 24 sites to 8.09%. A quarter-cell shift took it back above the 15% target. The peak final slip over all sampled steps and offsets was below $5\times10^{-15}$ m/s. The same refinement trends hold with recursive collision. The difference between kernels depends on alignment, even though the [discrete force and power balances](METHOD.md#immersed-projection) hold for all three.
+
+The wider five-point rule trades less sensitivity to grid position for larger force error on this sheet. At 24 sites its error spans just 0.06 percentage point across the three offsets, but all three errors exceed the target. For a separate local check, [the two-marker test](test_les.py) integrates a projected impulse across the transverse axes and calculates the overlap of the resulting weights with a copy translated by one site. Over 65 offsets in $[0,1/2]$, the range of that cross term in $JJ^\mathsf{T}$ falls from 0.02778 (Roma) to 0.00168 (Bao). This probes a single pair at uniform density. For moving boundaries measure the response across offsets and through actual grid crossings.
 
 ```sh
 python les/analytic.py --marker-sweep --out runs/markers

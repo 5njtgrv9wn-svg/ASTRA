@@ -319,6 +319,7 @@ class Refinement {
   Refinement(Flow& fine, Flow& coarse, Dims n, Dims lo) : f(fine), c(coarse),
       x(n[0],lo[0],f.nx,c.nx,c.periodic), y(n[1],lo[1],f.ny,c.ny,true),
       z(n[2],lo[2],f.nz,c.nz,true), donor(c.n) {
+    if (f.cw2>0. || c.cw2>0.) throw std::invalid_argument("WALE requires a uniform grid");
     if (!f.periodic || c.channel || f.recursive!=c.recursive || (!x.cut && !y.cut && !z.cut))
       throw std::invalid_argument("unsupported boundary or collision in refinement");
     for (int i=0; i<f.nx; ++i) for (int j=0; j<f.ny; ++j) for (int k=0; k<f.nz; ++k) {

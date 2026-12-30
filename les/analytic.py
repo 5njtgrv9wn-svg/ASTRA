@@ -33,7 +33,8 @@ def shear_wave(n, collision="regularized"):
                                                                / np.linalg.norm(exact)))
 
 
-def sheet(n, periods=3, collision="regularized", *, marker_kernel="roma", offset=0.):
+def sheet(n, periods=3, collision="regularized", *, marker_kernel="roma", offset=0.,
+          cs=0., sgs="smagorinsky", cw=None, report_sgs=False):
     """A plane moving tangentially in a periodic fluid slab of height 1 m.
 
     The exact Stokes solution obeys iω U = ν U'' with U(0)=U(1)=A. A single
@@ -55,8 +56,9 @@ def sheet(n, periods=3, collision="regularized", *, marker_kernel="roma", offset
     coordinates, wall = points.copy(), np.zeros_like(points)
     measured = np.zeros(n, dtype=complex)
     reaction = 0.j
-    peak_slip = 0.
-    with Flow((4, 4, n), dx, dt, rho, nu, boundary="periodic", cs=0., ib_iterations=1,
+    peak_slip = peak_sgs = 0.
+    peak_step = peak_k = normal_strain = None
+    with Flow((4, 4, n), dx, dt, rho, nu, boundary="periodic", cs=cs, sgs=sgs, cw=cw, ib_iterations=1,
               collision=collision, marker_kernel=marker_kernel) as flow:
         initial = np.zeros(flow.shape+(3,))
         initial[..., 0] = exact.real
@@ -70,13 +72,26 @@ def sheet(n, periods=3, collision="regularized", *, marker_kernel="roma", offset
             peak_slip = max(peak_slip, flow.diagnostics()["slip_max"])
             if step > (periods-1)*period:
                 factor = (2./period)*np.exp(-1.j*theta)
-                measured += factor*flow.fields()["velocity"][..., 0].mean(axis=(0, 1))
+                field = flow.fields()
+                measured += factor*field["velocity"][..., 0].mean(axis=(0, 1))
+                if report_sgs and field["nu_sgs"].max() > peak_sgs:
+                    # Record the final-field normal strain at the site of the
+                    # peak collision viscosity as a weak-compressibility check.
+                    eddy = field["nu_sgs"]
+                    i, j, peak_k = map(int, np.unravel_index(eddy.argmax(), flow.shape))
+                    peak_sgs, peak_step = float(eddy[i, j, peak_k]), step
+                    w = field["velocity"][i, j, :, 2]
+                    normal_strain = float((w[(peak_k+1) % n]-w[peak_k-1])/(2*dx))
                 reaction += factor*force[:, 0].sum()/areas.sum()
-    return dict(cells=n, steps=periods*period,
-                velocity_relative_l2=float(np.linalg.norm(measured-exact)/np.linalg.norm(exact)),
-                force_relative_error=float(abs(reaction/shear-1)),
-                force_amplitude_pa=float(abs(reaction)), exact_amplitude_pa=float(abs(shear)),
-                phase_error_deg=float(np.angle(reaction/shear, deg=True)), slip_max_m_s=peak_slip)
+    result = dict(cells=n, steps=periods*period,
+                  velocity_relative_l2=float(np.linalg.norm(measured-exact)/np.linalg.norm(exact)),
+                  force_relative_error=float(abs(reaction/shear-1)),
+                  force_amplitude_pa=float(abs(reaction)), exact_amplitude_pa=float(abs(shear)),
+                  phase_error_deg=float(np.angle(reaction/shear, deg=True)), slip_max_m_s=peak_slip)
+    if report_sgs:
+        result.update(final_period_max_sgs_ratio=peak_sgs/nu, peak_sgs_step=peak_step,
+                      peak_sgs_plane=peak_k, normal_strain_at_peak_s_inv=normal_strain)
+    return result
 
 
 def channel(n, collision="regularized"):
@@ -135,7 +150,7 @@ def main():
     if args.marker_sweep:
         rows = [dict(collision=args.collision, marker_kernel=kernel, offset=offset,
                      **sheet(n, collision=args.collision, marker_kernel=kernel, offset=offset))
-                for kernel in ("roma", "linear") for offset in (0., .25, .5)
+                for kernel in ("roma", "linear", "bao5") for offset in (0., .25, .5)
                 for n in (12, 24, 48, 96)]
         with (args.out/"marker_sheet.csv").open("w", newline="") as dest:
             writer = csv.DictWriter(dest, rows[0].keys(), lineterminator="\n")

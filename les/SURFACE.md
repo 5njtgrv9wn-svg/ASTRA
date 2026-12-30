@@ -40,6 +40,8 @@ Build with `make les` and restart Python after replacing a loaded native library
 
 Diffuse slip and `ib_fluid_energy_change` diagnostics do not have sharp counterparts. The sharp method reconstructs incoming populations at surface links and recomputes the local collision, including the last SGS viscosity. Neither a zero FSI residual nor an exact power transfer proves that wall shear is resolved.
 
+The optional [WALE closure](WALE.md#wall-stencils-and-trials) uses the prescribed velocity at intercepted links, including a thin sheet between two fluid sites. It also updates one ring of neighboring collisions at each exterior-wall trial. See the [rotating annulus comparison](WALE.md#sharp-rotating-annulus) for the effect of wall rotation.
+
 ## Cut links and load transfer
 
 Quantities in this section are in lattice units. Length, speed, force and impulse scales are $h$, $h/\Delta t$, $\rho_0h^4/\Delta t^2$ and $\rho_0h^4/\Delta t$. [Geometry](skin.h) and [wall update](surface.h) are independent of the Python wrapper.

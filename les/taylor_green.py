@@ -85,14 +85,15 @@ def compare(rows, out):
                 comparison_samples=int(len(errors)-1))
 
 
-def run(cells, threads, cs, out, collision="regularized"):
+def run(cells, threads, cs, out, collision="regularized", *, sgs="smagorinsky", cw=None):
     out.mkdir(parents=True, exist_ok=False)
     dx = 2*math.pi/cells
     stride = math.ceil(1/dx)
     dt = .05/stride
     started = time.monotonic()
     with Flow(shape=(cells,)*3, dx=dx, dt=dt, rho=1., nu=1./1600, origin=(-math.pi,)*3,
-              cs=cs, boundary="periodic", threads=threads, collision=collision) as flow:
+              cs=cs, boundary="periodic", threads=threads, collision=collision,
+              sgs=sgs, cw=cw) as flow:
         initialize(flow)
         rows = [sample(flow, True)]
         for i in range(1, 201):
@@ -105,7 +106,7 @@ def run(cells, threads, cs, out, collision="regularized"):
                       f"elapsed={time.monotonic()-started:.1f} s", flush=True)
         result = compare(rows, out)
         result.update(config=asdict(flow.config), steps=flow.step,
-                      elapsed_s=time.monotonic()-started, grid_bytes=flow.grid_bytes(flow.shape))
+                      elapsed_s=time.monotonic()-started, grid_bytes=flow.grid_bytes(flow.shape, sgs=sgs))
     text = json.dumps(result, indent=2, allow_nan=False)
     (out/"summary.json").write_text(text+"\n")
     print(text)
@@ -116,7 +117,9 @@ if __name__ == "__main__":
     parser.add_argument("--cells", type=int, default=32, help="points per axis")
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--cs", type=float, default=.16)
+    parser.add_argument("--sgs", choices=("smagorinsky", "wale"), default="smagorinsky")
+    parser.add_argument("--cw", type=float, help="WALE coefficient, requires --sgs wale --cs 0")
     parser.add_argument("--collision", choices=("regularized", "recursive"), default="regularized")
     parser.add_argument("--out", type=Path, required=True, help="new output directory")
     args = parser.parse_args()
-    run(args.cells, args.threads, args.cs, args.out, args.collision)
+    run(args.cells, args.threads, args.cs, args.out, args.collision, sgs=args.sgs, cw=args.cw)

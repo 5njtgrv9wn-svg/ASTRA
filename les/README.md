@@ -60,7 +60,7 @@ Each `Flow` is an independent domain. Group *all* its immersed surfaces in one c
 * `trial` performs one unforced predictor from the committed state and corrects it for the proposed motion. Later trials restore the touched sites and recompute the correction, including new marker positions and support. The committed state stays fixed. Failed trials invalidate the candidate.
 * `commit` accepts the latest successful candidate by swapping buffers. Call it only after successful trials for every participant and after convergence of motion and load. `rollback` discards the candidate without advancing time. A controller must roll back *every* participating domain if any one fails.
 * `step`, `time` and `inlet_velocity` describe the committed level. `diagnostics()` returns the current candidate if pending, else the committed diagnostics. The output includes total reaction `force`, area-weighted `slip_initial_rms` and `slip_rms`, peak `slip_max`, and interface energy terms `ib_body_work` and `ib_fluid_energy_change`. Slip is measured in m/s. The energy terms in joules cover the immersed correction only.
-* `fields()` copies committed `density` (kg/m³), gauge `pressure` (Pa), `velocity` (m/s), and `nu_sgs` (m²/s, evaluated before the immersed correction). Shapes are `(nx, ny, nz)` or `(nx, ny, nz, 3)`. `initialize(velocity, density=None)` sets equilibrium populations from fields of these shapes at step zero.
+* `fields()` copies committed `density` (kg/m³), gauge `pressure` (Pa), `velocity` (m/s), and `nu_sgs` (m²/s). The viscosity is evaluated at collision, before diffuse forcing or with the sharp-link corrections. Shapes are `(nx, ny, nz)` or `(nx, ny, nz, 3)`. `initialize(velocity, density=None)` sets equilibrium populations from fields of these shapes at step zero.
 * `flow.probes([[0, 0, 0], [4, 2, 3]])` reads just the listed committed sites. Pass an integer `(n, 3)` array of zero-based indices in x, y, z order. Velocity has shape `(n, 3)`, each scalar has shape `(n,)`, and names and units match `fields()`. Repeated indices retain their order. Out-of-bounds indices raise `IndexError` even on periodic axes. Probes use no interpolation and allocate space proportional to the number requested.
 * `flow.save(path)` writes a committed checkpoint atomically, including all populations, parameters, step and diagnostics. A pending candidate is excluded. Use `Flow.load(path, threads=None)` for a trusted local checkpoint. Restart a coupled system from a matched solid checkpoint at the same step. To branch a solution, use restarts instead of copying a live native handle.
 
@@ -68,7 +68,9 @@ Each `Flow` is an independent domain. Group *all* its immersed surfaces in one c
 
 `Flow(..., marker_kernel="roma")` uses the original three-point rule on each axis. For planar layers known to coincide with the grid, `marker_kernel="linear"` uses trilinear weights with at most eight sites. Alignment reduces smoothing, but the response changes with offset. When a layer crosses grid lines the slope of its weights changes abruptly. Check the [sheet comparisons](VALIDATION.md#marker-alignment), force spectrum and offset sensitivity before using linear transfer on moving surfaces.
 
-Read the choice from `flow.config.marker_kernel`. Original configurations and checkpoints omit the key and restore as `"roma"`. Linear runs record the choice. The operator applies to all markers in a flow. For sharp walls use the default configuration and attach the skin with `set_surface`. Rebuild the library and restart Python before requesting linear transfer.
+For sensitivity to the location of a marker between grid lines, try `marker_kernel="bao5"`. This [five-point kernel](METHOD.md#immersed-projection) has three continuous derivatives, a fixed second moment and a fixed sum of squared weights in each axis. It uses up to 125 grid entries per marker. Its wider support increases the interaction across a thin object. Compare pressure, slip and integrated forces under refinement. See the [measured effect on marker and layer loads](VALIDATION.md#marker-alignment).
+
+Read the choice from `flow.config.marker_kernel`. Original configurations and checkpoints omit the key and restore as `"roma"`. Linear and five-point runs record the choice. WALE explicitly stores the kernel for all three choices. The operator applies to all markers in a flow. For sharp walls use the default configuration and attach the skin with `set_surface`. Rebuild the library and restart Python before requesting a non-default kernel.
 
 ### Sharp triangular walls
 
@@ -103,7 +105,9 @@ Here `periodic_y=True` selects the uncapped section of span `dx` required for `n
 | --- | --- | --- |
 | `boundary` | `"open"` | Velocity at x-min, gauge pressure zero at x-max, periodic y and z. `"radiation"` replaces the fixed pressure with a characteristic outlet. `"periodic"` wraps all axes. `"channel"` imposes a parabolic inlet and stationary no-slip z walls. |
 | `collision` | `"regularized"` | Second-order projection. `"recursive"` also reconstructs the six independent third moments. |
-| `cs` | 0.16 | Smagorinsky coefficient. Zero disables the model. |
+| `sgs` | `"smagorinsky"` | Fixed subgrid closure. The optional [WALE model](WALE.md) uses resolved velocity gradients on uniform periodic, open and radiation grids with free or exterior flow. |
+| `cs` | 0.16 | Smagorinsky coefficient. Set to zero to disable Smagorinsky. |
+| `cw` | `None` | Required with `sgs="wale"` and `cs=0`. The [comparison](WALE.md#measured-comparisons) uses `cw=0.5`. |
 | `ib_iterations` | 3 | Direct-forcing passes within each trial. Separate from external coupling iterations. |
 | `threads` | 1 | Maximum worker count for the lattice predictor. |
 | `ramp_steps` | 0 | Positive N starts at rest and scales the inlet by a half cosine from zero to one over N steps. |
@@ -139,15 +143,15 @@ with Flow((49, 1, 24), dx, 2*dx**2, rho=1.2, nu=0.05, boundary="channel",
     print(flow.inlet_velocity, flow.probes([[0, 0, 11]])["velocity"])
 ```
 
-Channel marker support requires `0.5 < (z-origin_z)/dx < nz-1.5` for Roma or `0 <= (z-origin_z)/dx <= nz-1` for linear transfer as well as the x clearance below. A trial violating the z bound fails before the marker stencil can wrap around a wall. Immersed walls cannot touch fixed channel walls.
+Channel marker support requires `0.5 < (z-origin_z)/dx < nz-1.5` for Roma, `1.5 < (z-origin_z)/dx < nz-2.5` for Bao5 or `0 <= (z-origin_z)/dx <= nz-1` for linear transfer as well as the x clearance below. A trial violating the z bound fails before the marker stencil can wrap around a wall. Immersed walls cannot touch fixed channel walls.
 
 ### Resolution and memory
 
 Choose `|U| dt / dx` around 0.04 initially. The API rejects peak inlet norms above 0.1 in lattice units, including gust extrema. Ensure enough time samples per motion period. Check density fluctuations and peak local Mach number. Set an open boundary well away from the body and test for reflections. On periodic axes allow physical clearance from images and vary that clearance in sensitivity studies. A one-plane y dimension represents homogeneous planar flow and suppresses all spanwise modes.
 
-For diffuse walls, set marker spacing near one lattice interval. The open-boundary support check requires `1.5 < (x-origin_x)/dx < nx-2.5` for Roma or `1 <= (x-origin_x)/dx <= nx-2` for linear transfer throughout the motion. Leave more space for accuracy. Avoid gaps, sharp curvature below the spacing, and unresolved opposite surfaces. Report the measured slip even when the external FSI residual is small.
+For diffuse walls, set marker spacing near one lattice interval. The open-boundary support check requires `1.5 < (x-origin_x)/dx < nx-2.5` for Roma, `2.5 < (x-origin_x)/dx < nx-3.5` for Bao5 or `1 <= (x-origin_x)/dx <= nx-2` for linear transfer throughout the motion. Leave more space for accuracy. Avoid gaps, sharp curvature below the spacing, and unresolved opposite surfaces. Report the measured slip even when the external FSI residual is small.
 
-`Flow.grid_bytes(shape)` counts two populations-and-SGS buffers, a support index and per-row flags. Budget approximately 324 bytes per site plus marker and support scratch, Python arrays and snapshots. A full restart adds 160 bytes per site during writing. One million sites need roughly 309 MiB for the persistent grid alone.
+`Flow.grid_bytes(shape)` counts two populations-and-SGS buffers, a support index and per-row flags. Budget approximately 324 bytes per site plus marker and support scratch, Python arrays and snapshots. Use `Flow.grid_bytes(shape, boundary, sgs="wale")` for WALE, which adds 24 bytes per site. A full restart adds 160 bytes per site during writing. One million sites need roughly 309 MiB for the default persistent grid or 332 MiB with WALE.
 
 ## Verification and studies
 

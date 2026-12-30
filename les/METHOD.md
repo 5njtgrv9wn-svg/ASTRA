@@ -32,7 +32,7 @@ $$
 \nu_t=\frac{h^2}{3\Delta t}(\tau-\tau_0).
 $$
 
-Here $C_s$ is the input `cs`. The code derives local viscosity from the instantaneous stress. At `cs=0` the calculation retains molecular viscosity and the scheme's own numerical dissipation. There is no dynamic coefficient, wall damping function or wall stress model.
+Here $C_s$ is the input `cs`. Smagorinsky derives local viscosity from the instantaneous stress. With this default closure, `cs=0` leaves molecular viscosity and the scheme's own numerical dissipation. Alternatively, `sgs="wale", cs=0, cw=0.5` selects [wall-adapting local eddy viscosity](WALE.md) from a spatial derivative of the streamed velocity. Both closures use a fixed coefficient. Neither supplies a wall stress model.
 
 ### Recursive regularization
 
@@ -102,6 +102,16 @@ The method combines regularized spreading and interpolation following [Uhlmann](
 For the default `marker_kernel="roma"`, let $s\in[-0.5,0.5]$ be displacement from the nearest site along one axis. The [Roma, Peskin and Berger kernel](https://doi.org/10.1006/jcph.1999.6293) has centre weight $(1+\sqrt{1-3s^2})/3$ and neighbouring weights $(1-w_0\pm s)/2$. The tensor product gives the interpolation matrix $J$ with 27 entries per marker.
 
 With `marker_kernel="linear"`, a coordinate $j+r$ in grid intervals with $j=\lfloor x\rfloor$ and $0\le r<1$ has weights $1-r$ and $r$ on $j$ and $j+1$. This is the piecewise-linear hat $\max(1-|x|,0)$ in each axis. The trilinear stencil has up to eight entries. Skip zero weights, combine a homogeneous span into one site and wrap periodic indices after finding the fraction. For each choice the rows of $J$ sum to one and reproduce linear position before periodic wrapping. Impulses spread with $J^\mathsf{T}$. This preserves total impulse and, for unwrapped supports, angular impulse. Work is consistent since $u^\mathsf{T}J^\mathsf{T}I=(Ju)^\mathsf{T}I$.
+
+With `marker_kernel="bao5"` the [five-point construction of Bao, Kaiser, Kaye and Peskin, section 2.1](https://arxiv.org/pdf/1505.07529#page=4) uses $K=(38-\sqrt{69})/60$. In one dimension the marker lies at $r$ relative to its nearest site. The moments of weights $w_j$, for $-2\le j\le2$, satisfy
+
+$$
+\sum_j w_j (j-r)^m=(1,0,K,0)_m,\qquad m=0,1,2,3.
+$$
+
+Solve the four moment equations by taking $t=w_0$ as the free weight. With $B=r^2+K$ and $D=r^3+3Kr$, the inner and outer pairs have sums $(4-B-4t)/3$ and $(B-1+t)/3$. Their positive-side minus negative-side differences are $(4r-D)/3$ and $(D-r)/6$. Use the larger root of the quadratic that makes $ \sum_j w_j^2 $ equal to $2[u^2+(1/2-u)^2]$, where $u=(9-4K)/16$ is the weight at half a cell. The implementation clips roundoff below zero at the ends of the stencil and obtains the central weight from the sum. The same tensor-product weights are used in both directions of transfer. A single span plane gets unit total weight.
+
+The compact and wide marker buffers allocate on demand. A default or linear calculation continues to use space for 27 entries per marker. The five-point rule uses space for 125. In periodic directions narrower than the stencil, several entries can act on the same site. The moment identities apply to the unwrapped stencil. Unlike a continuum convolution, the interaction between two different locations still depends on grid position.
 
 Let $a$ be the vector of positive marker areas divided by $h^2$, $R$ the diagonal matrix of predictor density and $b$ the wall velocity. In lattice units, each pass starts from the current fluid velocity $u$ and applies
 

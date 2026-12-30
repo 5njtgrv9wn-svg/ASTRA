@@ -687,7 +687,7 @@ class FluidTests(unittest.TestCase):
                                        np.linalg.norm(v-J@new, axis=1).max())
 
     def test_plane_transfer_and_seam_crossing(self):
-        for name in ("roma", "linear"):
+        for name in ("roma", "linear", "bao5"):
             with Flow((8, 1, 10), .125, .01, 2., .01, boundary="periodic",
                       marker_kernel=name, ib_iterations=1) as flow:
                 p = np.zeros((8, 3))
@@ -699,7 +699,7 @@ class FluidTests(unittest.TestCase):
                 for offset in (-.5, -.25, 0., .125, .25, .5, .875, 1.):
                     p[:, 2] = offset*flow.dx
                     s = offset % 1.
-                    norm = .5 if name == "roma" else s*s+(1.-s)**2
+                    norm = {"roma": .5, "linear": s*s+(1.-s)**2, "bao5": .3925479281844402}[name]
                     reference = -flow.rho*flow.dx**3*v/(flow.dt*norm)
                     force = flow.trial(p, v, area)
                     np.testing.assert_allclose(force, reference, atol=1.e-14)
@@ -709,6 +709,78 @@ class FluidTests(unittest.TestCase):
                     shifted = p+flow.dx*np.array([-16., 1., 30.])
                     np.testing.assert_allclose(flow.trial(shifted, v, area), force, atol=1.e-14)
                 flow.rollback()
+
+    def test_bao5_marker_moments(self):
+        # Recover the actual tensor-product stencil from the impulse on the
+        # Eulerian grid. The expected moments do not use the solver weights.
+        k = (38.-math.sqrt(69.))/60
+        expected_norm = .3925479281844402
+        targets = np.array([[.08, -.025, .0]])
+        offsets = np.linspace(-.5, .5, 31)
+        for i, r in enumerate(offsets):
+            with Flow((10, 12, 9), .125, .01, 2., .01, boundary="periodic",
+                      collision=("regularized", "recursive")[i % 2],
+                      marker_kernel="bao5", ib_iterations=1) as flow:
+                p = np.array([[5+r, 6+r*r, 4-r]])*flow.dx
+                force = flow.trial(p, targets, np.array([flow.dx**2]))[0]
+                np.testing.assert_allclose(force, -flow.rho*flow.dx**3*targets[0]/
+                                           (flow.dt*expected_norm**3), rtol=1.e-13, atol=1.e-14)
+                flow.commit()
+                fields = flow.fields()
+                impulse = fields["velocity"]*fields["density"][..., None]*flow.dx**3
+                spread = impulse[..., 0]/(-flow.dt*force[0])
+                self.assertGreaterEqual(spread.min(), -2.e-15)
+                for axis, size in enumerate(flow.shape):
+                    a = spread.sum(axis=tuple(d for d in range(3) if d != axis))
+                    dx = np.arange(size)-p[0, axis]/flow.dx
+                    for j, reference in enumerate([1., 0., k, 0.]):
+                        self.assertAlmostEqual(a @ dx**j, reference, delta=1.e-12)
+                    self.assertAlmostEqual(a @ a, expected_norm, delta=5.e-14)
+                    self.assertLess(np.max(abs(a[abs(dx)>2.5]), initial=0.), 1.e-14)
+                self.assertLess(flow.diagnostics()["slip_max"], 1.e-14)
+
+    def test_grid_dependence_of_two_marker_interaction(self):
+        # Cross term of J J^T for two kernel centers one site apart.
+        # Collapse transverse directions by integrating actual fluid impulse.
+        for rule, endpoints in (("linear", (0., .25)), ("roma", (2./9., .25)),
+                                ("bao5", (.244574110198262, .246251817668305))):
+            values = []
+            for offset in np.linspace(0., .5, 65):
+                with Flow((8, 1, 8), .125, .01, 2., .01, boundary="periodic",
+                          marker_kernel=rule, ib_iterations=1) as f:
+                    p = np.array([[3.+offset, 0., 4.]])*f.dx
+                    force = f.trial(p, np.array([[.08, 0., 0.]]), np.array([f.dx**2]))
+                    f.commit()
+                    s = f.fields()
+                    a = (s["density"]*s["velocity"][..., 0]).sum(axis=(1, 2))
+                    a *= -f.dx**3/(f.dt*force[0, 0])
+                    values.append(a @ np.roll(a, 1))
+            np.testing.assert_allclose([min(values), max(values)], endpoints, rtol=0, atol=1.e-13)
+
+    def test_bao5_guards_and_restart(self):
+        with TemporaryDirectory() as d:
+            path = Path(d)/"flow.npz"
+            with Flow((12, 2, 10), .125, .005, 1., .01, boundary="channel",
+                      marker_kernel="bao5") as flow:
+                with self.assertRaises(ValueError):
+                    flow.set_surface([], [], periodic_y=True)
+                p = np.array([[2.51, -.2, 1.51], [8.49, 1.3, 7.49]])*flow.dx
+                v, area = np.full_like(p, .01), np.ones(2)*flow.dx**2
+                good = flow.trial(p, v, area)
+                for shift in [[-.1,0.,0.], [.1,0.,0.], [0.,0.,.1], [0.,0.,-.1]]:
+                    with self.assertRaises(RuntimeError):
+                        flow.trial(p+shift, v, area)
+                    with self.assertRaises(RuntimeError):
+                        flow.commit()
+                    np.testing.assert_array_equal(good, flow.trial(p, v, area))
+                flow.rollback()
+                np.testing.assert_array_equal(good, flow.trial(p, v, area))
+                flow.commit()
+                flow.save(path)
+                with Flow.load(path) as replay:
+                    self.assertEqual(replay.config, flow.config)
+                    self.assertEqual(replay.config.marker_kernel, "bao5")
+                    np.testing.assert_array_equal(flow.trial(p, v, area), replay.trial(p, v, area))
 
     def test_kernel_guards_and_restart(self):
         with self.assertRaises(ValueError):

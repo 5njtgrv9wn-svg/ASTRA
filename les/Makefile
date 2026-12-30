@@ -18,11 +18,11 @@ endif
 
 .PHONY: all check check-refinement refinement sample study outlet stability surface cavity verify clean help
 all: build/libastra_les.so
-build/libastra_les.so: flow.cpp lattice.h radiation.h skin.h surface.h refinement.h reflux.h trace.h $(DEPS) Makefile
+build/libastra_les.so: flow.cpp lattice.h wale.h radiation.h skin.h surface.h refinement.h reflux.h trace.h $(DEPS) Makefile
 	@mkdir -p build
 	$(CXX) $(FLAGS) $(CXXFLAGS) flow.cpp -o $@
 check: all
-	$(PYTHON) -m unittest -v test_les test_surface test_cavity
+	$(PYTHON) -m unittest -v test_les test_surface test_cavity test_wale
 check-refinement: all
 	$(PYTHON) -m unittest -v test_refinement
 refinement: check-refinement

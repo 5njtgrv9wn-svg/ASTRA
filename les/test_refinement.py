@@ -228,7 +228,7 @@ class Refinement(unittest.TestCase):
                 self.assertLess(f.interface_diagnostics()["velocity_max"], 5e-13)
 
     def test_diffuse_reactions_and_momentum(self):
-        for marker in ("roma", "linear"):
+        for marker in ("roma", "linear", "bao5"):
             args = options(marker_kernel=marker)
             with RefinedFlow(**args) as f, uniform(args) as g:
                 p = np.array([[20.1, 0., 21.], [21., 0., 21.], [22.8, 0., 21.3]])*f.dx

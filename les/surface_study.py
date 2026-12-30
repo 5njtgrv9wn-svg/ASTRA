@@ -110,7 +110,7 @@ def periodic_budget(velocity=(.03, .01, -.03), *, ratio=1., disturbed=True,
                 max_lattice_speed_error="" if disturbed else max(a[:, 9]))
 
 
-def couette(n, *, collision="recursive"):
+def couette(n, *, collision="recursive", cs=0., sgs="smagorinsky", cw=None, report_sgs=False):
     """Circular Couette flow. Unit inner radius and gap, one diffusion time."""
     dx = 1./n
     dt = dx**2
@@ -140,7 +140,7 @@ def couette(n, *, collision="recursive"):
     density = 1.+pressure*(3.*(dt/dx)**2)
     loads = []
     with Flow((m, 1, m), dx, dt, 1., nu, origin=origin, boundary="periodic",
-              cs=0., collision=collision) as flow:
+              cs=cs, sgs=sgs, cw=cw, collision=collision) as flow:
         flow.initialize(field, density)
         flow.set_surface(points, faces, periodic_y=True)
         for _ in range(steps):
@@ -150,12 +150,20 @@ def couette(n, *, collision="recursive"):
             t = points[:, 0]*force[:, 2]-points[:, 2]*force[:, 0]
             loads.append((t[:len(a)].sum(), t[len(a):].sum(), d["ib_body_work"]))
         inner, outer, work = np.asarray(loads)[3*steps//4:].T
-        u = flow.fields()["velocity"]
+        final = flow.fields()
+        u = final["velocity"]
         error = np.linalg.norm(u[inside]-field[inside])/np.linalg.norm(field[inside])
+        extra = {}
+        if report_sgs:
+            active = inside & ~flow.solid_mask()
+            ratio = final["nu_sgs"]/nu
+            extra.update(inner_mean_sgs_ratio=ratio[active & (r<1.+dx)].mean(),
+                         outer_mean_sgs_ratio=ratio[active & (r>2.-dx)].mean(),
+                         gap_max_sgs_ratio=ratio[active].max())
     return dict(cells=n, steps=steps, collision=collision, velocity_l2=error,
                 exact_torque_Nm=torque, inner_Nm=inner.mean(), outer_Nm=outer.mean(),
                 torque_relative=inner.mean()/torque-1., work_ratio=work.mean()/(omega*dt*torque),
-                torque_noise=np.std(inner/torque), links=d["links"], fallback=d["fallback_links"])
+                torque_noise=np.std(inner/torque), links=d["links"], fallback=d["fallback_links"], **extra)
 
 
 def harmonics(signal):

@@ -4,7 +4,7 @@ Build the C++ engine with 'make -C les' in the ASTRA tree. Add its les directory
 to sys.path for 'from astra_les import Flow'. Only NumPy is required by this API.
 """
 import ctypes as ct
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from functools import lru_cache
 import json
 import math
@@ -23,6 +23,8 @@ _VERSION = 3  # checkpoint format
 _SURFACE_VERSION = 4  # excludes interior populations, requires a matching mesh
 _CAVITY_VERSION = 5  # initial reference density and whole-cell fluctuations
 _VOLUME_VERSION = 6  # geometric volume times the mean density
+_WALE_VERSION = 7  # uniform flow with explicitly recorded WALE coefficient
+_WALE_SURFACE_VERSION = 8  # WALE with sharp exterior and reflected-link history
 _STATE_FIELDS = 20  # 19 populations plus the last local SGS viscosity
 _PTR = ct.POINTER(ct.c_double)
 _INDEX_PTR = ct.POINTER(ct.c_int64)
@@ -56,11 +58,15 @@ def _library():
     if hasattr(lib, "astra_les_create_mode"):
         bind("create_mode", err, ct.POINTER(obj), integer, integer, integer, integer,
              integer, integer, real, real, _PTR, integer, integer)
+    if hasattr(lib, "astra_les_create_wale"):
+        bind("create_wale", err, ct.POINTER(obj), integer, integer, integer, integer,
+             integer, integer, real, real, _PTR, integer, integer, real)
     bind("destroy", None, obj)
     bind("init", err, obj, _PTR, _PTR)
     bind("trial", err, obj, real, real, ct.c_size_t, _PTR, _PTR, _PTR, _PTR, _PTR)
-    if hasattr(lib, "astra_les_trial_linear"):
-        bind("trial_linear", err, obj, real, real, ct.c_size_t, _PTR, _PTR, _PTR, _PTR, _PTR)
+    for rule in ("linear", "bao5"):
+        if hasattr(lib, "astra_les_trial_"+rule):
+            bind("trial_"+rule, err, obj, real, real, ct.c_size_t, _PTR, _PTR, _PTR, _PTR, _PTR)
     if hasattr(lib, "astra_les_surface_history"):
         bind("set_surface", err, obj, integer, _PTR, integer, _INDEX_PTR, integer, _INDEX_PTR, _PTR)
         if hasattr(lib, "astra_les_set_cavity"):
@@ -211,11 +217,27 @@ class Config:
     gust_cycles: int
     collision: str = "regularized"
     marker_kernel = "roma"  # keep the original asdict() and checkpoint metadata
+    sgs = "smagorinsky"
+    cw = None
 
 
 @dataclass(frozen=True)
-class _LinearConfig(Config):
+class _MarkerConfig(Config):
     marker_kernel: str = "linear"
+
+
+@dataclass(frozen=True)
+class _WaleConfig(Config):
+    marker_kernel: str = "roma"
+    sgs: str = "wale"
+    cw: float = 0.5
+
+
+def _check_sgs(sgs, boundary):
+    if not isinstance(sgs, str) or sgs not in ("smagorinsky", "wale"):
+        raise ValueError("sgs must be 'smagorinsky' or 'wale'")
+    if sgs == "wale" and boundary not in ("periodic", "open", "radiation"):
+        raise ValueError("WALE requires boundary='periodic', 'open' or 'radiation'")
 
 
 class Flow:
@@ -229,8 +251,11 @@ class Flow:
     'radiation' replaces the open outlet with a relaxed characteristic exit.
     collision='recursive' retains all six mixed third-order moments on D3Q19.
     For diffuse markers, marker_kernel='linear' selects trilinear transfer
-    in place of the default three-point 'roma' rule.
+    and 'bao5' selects a smoother five-point rule on each axis in place
+    of the default three-point 'roma' rule.
     Use cs=0 to disable the Smagorinsky model.
+    Select sgs='wale', cs=0, cw=0.5 for wall-adapting local eddy viscosity
+    on a uniform periodic, open or radiation grid with exterior flow.
     With open ends, ramp_steps initializes rest with a half-cosine inlet ramp.
     A gust adds a sinusoid along z starting at t=0 and shares this ramp.
     """
@@ -238,8 +263,17 @@ class Flow:
     def __init__(self, shape, dx, dt, rho, nu, velocity=(0., 0., 0.),
                  origin=(0., 0., 0.), cs=0.16, boundary="open", ib_iterations=3, threads=1,
                  ramp_steps=0, gust_amplitude=0., gust_frequency=0., gust_cycles=0,
-                 collision="regularized", marker_kernel="roma"):
+                 collision="regularized", marker_kernel="roma", *, sgs="smagorinsky", cw=None):
         shape = _shape(shape)
+        _check_sgs(sgs, boundary)
+        if sgs == "wale":
+            if (any(isinstance(v, (bool, np.bool_)) or
+                    not isinstance(v, (float, int, np.floating, np.integer)) for v in (cs, cw))
+                    or cs != 0 or not 0 < cw <= 1 or float(cw)**2 == 0.):
+                raise ValueError("WALE requires cs=0 and 0 < cw <= 1 with representable square")
+            cw = float(cw)
+        elif cw is not None:
+            raise ValueError("cw requires sgs='wale'")
         dx, dt, rho, nu, cs = map(float, (dx, dt, rho, nu, cs))
         if not all(math.isfinite(v) and v > 0 for v in (dx, dt, rho, nu)):
             raise ValueError("dx, dt, rho and nu must be positive finite SI values")
@@ -251,8 +285,8 @@ class Flow:
             raise ValueError("boundary must be 'periodic', 'open', 'channel' or 'radiation'")
         if collision not in ("regularized", "recursive"):
             raise ValueError("collision must be 'regularized' or 'recursive'")
-        if marker_kernel not in ("roma", "linear"):
-            raise ValueError("marker_kernel must be 'roma' or 'linear'")
+        if marker_kernel not in ("roma", "linear", "bao5"):
+            raise ValueError("marker_kernel must be 'roma', 'linear' or 'bao5'")
         if boundary != "periodic" and velocity[0] < 0:
             raise ValueError("open inlet requires non-negative x velocity")
         ib_iterations = _integer(ib_iterations, "ib_iterations")
@@ -270,10 +304,14 @@ class Flow:
             raise ValueError("gusts require boundary='open' or 'radiation'")
         if boundary == "channel" and (velocity[1] or velocity[2]):
             raise ValueError("channel velocity must be (mean_U, 0, 0)")
-        config = _LinearConfig if marker_kernel == "linear" else Config
+        config = Config if marker_kernel == "roma" else _MarkerConfig
+        extra = {} if marker_kernel == "roma" else dict(marker_kernel=marker_kernel)
+        if sgs == "wale":
+            config = _WaleConfig
+            extra = dict(marker_kernel=marker_kernel, sgs=sgs, cw=cw)
         self._config = config(shape, dx, dt, rho, nu, velocity, origin, cs,
                               boundary, ib_iterations, threads, ramp_steps, gust_amplitude,
-                              gust_frequency, gust_cycles, collision)
+                              gust_frequency, gust_cycles, collision, **extra)
         self._lock = RLock()
         self._speed = dx/dt
         self._area = dx*dx
@@ -295,10 +333,10 @@ class Flow:
             raise ValueError("reduce dt until peak |velocity including gust| dt/dx <= 0.1")
         self._lib = _library()
         self._prepare = self._lib.astra_les_trial
-        if marker_kernel == "linear":
-            if not hasattr(self._lib, "astra_les_trial_linear"):
-                raise RuntimeError("Linear markers require rebuilding ASTRA LES and restarting Python")
-            self._prepare = self._lib.astra_les_trial_linear
+        if marker_kernel != "roma":
+            self._prepare = getattr(self._lib, "astra_les_trial_"+marker_kernel, None)
+            if self._prepare is None:
+                raise RuntimeError(f"{marker_kernel} markers require rebuilding ASTRA LES and restarting Python")
         mode = int(boundary == "periodic")
         if boundary == "channel":
             # Older ABI-4 libraries interpret every nonzero mode as periodic.
@@ -312,7 +350,11 @@ class Flow:
         self._handle = ct.c_void_p()
         args = (ct.byref(self._handle), *shape, mode, threads, ib_iterations, tau, cs,
                 _ptr(inlet), bool(ramp_steps))
-        if collision == "recursive":
+        if sgs == "wale":
+            if not hasattr(self._lib, "astra_les_create_wale"):
+                raise RuntimeError("WALE requires rebuilding ASTRA LES and restarting Python")
+            _check(self._lib.astra_les_create_wale(*args, int(collision == "recursive"), cw))
+        elif collision == "recursive":
             if not hasattr(self._lib, "astra_les_create_mode"):
                 raise RuntimeError("Recursive collision requires rebuilding ASTRA LES and restarting Python")
             _check(self._lib.astra_les_create_mode(*args, 1))
@@ -327,10 +369,13 @@ class Flow:
         self._bulk_tau = None
 
     @staticmethod
-    def grid_bytes(shape, boundary="open"):
+    def grid_bytes(shape, boundary="open", *, sgs="smagorinsky"):
         """Persistent native grid allocation, excluding marker scratch and snapshots."""
         nx, ny, nz = _shape(shape)
+        _check_sgs(sgs, boundary)
         scratch = 2*4*8*ny*nz if boundary == "radiation" else 0
+        if sgs == "wale":
+            scratch += 3*8*nx*ny*nz
         return (2*_STATE_FIELDS*8 + 4)*nx*ny*nz + 4*nx*ny + scratch
 
     @property
@@ -525,11 +570,13 @@ class Flow:
             if self.step or self._pending is not None or self._surface is not None:
                 raise RuntimeError("attach the surface once, before stepping")
             if self.config.marker_kernel != "roma":
-                raise ValueError("marker_kernel='linear' applies only to diffuse markers")
+                raise ValueError("non-default marker kernels apply only to diffuse markers")
             if not hasattr(self._lib, "astra_les_surface_history"):
                 raise RuntimeError("Sharp walls require rebuilding ASTRA LES and restarting Python")
             if not isinstance(interior, (bool, np.bool_)):
                 raise ValueError("interior must be boolean")
+            if interior and self.config.sgs == "wale":
+                raise ValueError("WALE requires an exterior sharp wall")
             if interior and (self.config.boundary != "periodic" or self.shape[1] == 1):
                 raise ValueError("interior needs a closed 3-D wall on a periodic background")
             if interior:
@@ -648,7 +695,9 @@ class Flow:
         return dict(velocity=u, density=r, pressure=pressure, nu_sgs=sgs)
 
     def fields(self):
-        """Copy the last accepted SI fields. Pressure is gauge, nu_sgs is pre-IB."""
+        """Copy committed SI fields. Pressure is gauge. nu_sgs is the collision
+        viscosity before diffuse projection, including any sharp-link correction.
+        """
         with self._lock:
             self._ensure_open()
             u = np.empty(self.shape+(3,))
@@ -694,6 +743,8 @@ class Flow:
                 history = np.empty(self._last["links"]+1)
                 _check(self._lib.astra_les_surface_history(self._handle, _ptr(history), history.size, 0))
                 arrays.update(surface_points=p, surface_triangles=t, surface_history=history)
+            if self.config.sgs == "wale":
+                data["version"] = _WALE_VERSION if self._surface is None else _WALE_SURFACE_VERSION
             meta = json.dumps(data, allow_nan=False)
             tmp = NamedTemporaryFile(dir=path.parent, delete=False)
             try:
@@ -708,16 +759,33 @@ class Flow:
         """Restore a trusted local restart including all non-equilibrium populations."""
         with np.load(path, allow_pickle=False) as data:
             meta = json.loads(str(data["metadata"].item()))
-            if meta["version"] not in (_VERSION, _SURFACE_VERSION, _CAVITY_VERSION, _VOLUME_VERSION):
+            version = meta["version"]
+            if version not in (_VERSION, _SURFACE_VERSION, _CAVITY_VERSION, _VOLUME_VERSION,
+                               _WALE_VERSION, _WALE_SURFACE_VERSION):
                 raise ValueError("unsupported ASTRA LES checkpoint version")
             config = meta["config"]
+            if version in (_WALE_VERSION, _WALE_SURFACE_VERSION):
+                # No silent defaults on a closure-specific restart. In particular,
+                # a missing collision or boundary setting could change the solution.
+                if (not isinstance(version, int) or not isinstance(config, dict) or
+                        config.get("sgs") != "wale" or set(config) != {f.name for f in fields(_WaleConfig)}):
+                    raise ValueError("invalid WALE checkpoint settings")
+                expected = {"metadata", "state"}
+                keys = {"version", "config", "last"}
+                if version == _WALE_SURFACE_VERSION:
+                    expected.update(("surface_points", "surface_triangles", "surface_history"))
+                    keys.add("periodic_y")
+                if set(data.files) != expected or meta.keys() != keys:
+                    raise ValueError("inconsistent WALE checkpoint geometry")
+            elif "sgs" in config or "cw" in config:
+                raise ValueError("unexpected subgrid settings in legacy checkpoint")
             shape = _shape(config["shape"])
             state = _array(data["state"], (_STATE_FIELDS,)+shape, "state")
             if threads is not None:
                 config["threads"] = threads
             flow = cls(**config)
             try:
-                sharp = meta["version"] != _VERSION
+                sharp = version not in (_VERSION, _WALE_VERSION)
                 if sharp:
                     rule = {_CAVITY_VERSION: "reference", _VOLUME_VERSION: "volume"}.get(meta["version"])
                     flow.set_surface(data["surface_points"], data["surface_triangles"],
