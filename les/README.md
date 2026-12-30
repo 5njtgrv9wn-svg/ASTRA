@@ -108,6 +108,7 @@ Here `periodic_y=True` selects the uncapped section of span `dx` required for `n
 | `sgs` | `"smagorinsky"` | Fixed subgrid closure. The optional [WALE model](WALE.md) uses resolved velocity gradients on uniform periodic, open and radiation grids with free or exterior flow. |
 | `cs` | 0.16 | Smagorinsky coefficient. Set to zero to disable Smagorinsky. |
 | `cw` | `None` | Required with `sgs="wale"` and `cs=0`. The [comparison](WALE.md#measured-comparisons) uses `cw=0.5`. |
+| `hrr` | `None` | Experimental [defect weighting](WALE_MODES.md) for `collision="recursive"` and `sgs="wale"`. Select `"defect"` and inspect `flow.hrr_weights()` after a commit. Include `hrr="defect"` in `grid_bytes` for the extra 16 bytes/site. |
 | `ib_iterations` | 3 | Direct-forcing passes within each trial. Separate from external coupling iterations. |
 | `threads` | 1 | Maximum worker count for the lattice predictor. |
 | `ramp_steps` | 0 | Positive N starts at rest and scales the inlet by a half cosine from zero to one over N steps. |
@@ -151,7 +152,7 @@ Choose `|U| dt / dx` around 0.04 initially. The API rejects peak inlet norms abo
 
 For diffuse walls, set marker spacing near one lattice interval. The open-boundary support check requires `1.5 < (x-origin_x)/dx < nx-2.5` for Roma, `2.5 < (x-origin_x)/dx < nx-3.5` for Bao5 or `1 <= (x-origin_x)/dx <= nx-2` for linear transfer throughout the motion. Leave more space for accuracy. Avoid gaps, sharp curvature below the spacing, and unresolved opposite surfaces. Report the measured slip even when the external FSI residual is small.
 
-`Flow.grid_bytes(shape)` counts two populations-and-SGS buffers, a support index and per-row flags. Budget approximately 324 bytes per site plus marker and support scratch, Python arrays and snapshots. Use `Flow.grid_bytes(shape, boundary, sgs="wale")` for WALE, which adds 24 bytes per site. A full restart adds 160 bytes per site during writing. One million sites need roughly 309 MiB for the default persistent grid or 332 MiB with WALE.
+`Flow.grid_bytes(shape)` counts two populations-and-SGS buffers, a support index and per-row flags. Budget approximately 324 bytes per site plus marker and support scratch, Python arrays and snapshots. Use `Flow.grid_bytes(shape, boundary, sgs="wale")` for WALE, which adds 24 bytes per site. A full restart adds 160 bytes per site during writing. One million sites need roughly 309 MiB for the default persistent grid or 332 MiB with WALE. Adding `hrr="defect"` to WALE raises those last figures to 168 bytes/site of checkpoint data and 347 MiB of persistent grid per million sites.
 
 ## Verification and studies
 

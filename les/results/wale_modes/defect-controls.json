@@ -1,0 +1,182 @@
+{
+  "tau": 0.50009,
+  "hrr": "defect",
+  "hidden": {
+    "steps": 512,
+    "initial": 0.05,
+    "speed": 0.0,
+    "modulated": false,
+    "predicted": 0.012741844489098502,
+    "final": 0.012741844489098264,
+    "max_error": 2.7582103268031233e-16,
+    "max_weight_error": 4.2500725161431774e-17,
+    "max_velocity_error": 0.0,
+    "max_final_eddy": 0.0
+  },
+  "advected_hidden": {
+    "steps": 512,
+    "initial": 0.05,
+    "speed": 0.06,
+    "modulated": true,
+    "predicted": 0.012741844489098502,
+    "final": 0.012741844489098274,
+    "max_error": 4.718447854656915e-16,
+    "max_weight_error": 4.423544863740858e-17,
+    "max_velocity_error": 5.898059818321144e-16,
+    "max_final_eddy": 1.1815638408732313e-17
+  },
+  "planes": [
+    {
+      "polarization": "transverse",
+      "x_over_h": null,
+      "gain": 1.000000000000001,
+      "most_negative": -0.9996400647883369,
+      "momentum_error": 2.329161197245355e-09,
+      "impulse_error": 0.0
+    },
+    {
+      "polarization": "transverse",
+      "x_over_h": 0.0,
+      "gain": 0.9999985648622418,
+      "most_negative": -0.9996400647883373,
+      "momentum_error": 2.008413310661261e-09,
+      "impulse_error": 7.8328475147237e-10
+    },
+    {
+      "polarization": "transverse",
+      "x_over_h": 0.25,
+      "gain": 0.9999985726291089,
+      "most_negative": -0.9996400647883381,
+      "momentum_error": 1.3142957833167657e-09,
+      "impulse_error": 7.857734670726167e-10
+    },
+    {
+      "polarization": "transverse",
+      "x_over_h": 0.5,
+      "gain": 0.9999985865239789,
+      "most_negative": -0.9996400647883376,
+      "momentum_error": 1.2991570597087332e-09,
+      "impulse_error": 4.967986693684909e-10
+    },
+    {
+      "polarization": "normal",
+      "x_over_h": null,
+      "gain": 1.0000000000000013,
+      "most_negative": -0.9999999999999993,
+      "momentum_error": 1.0454037535634342e-07,
+      "impulse_error": 0.0
+    },
+    {
+      "polarization": "normal",
+      "x_over_h": 0.0,
+      "gain": 0.9999999999999969,
+      "most_negative": -0.9996400647883396,
+      "momentum_error": 1.4586508045866253e-07,
+      "impulse_error": 8.289605933631261e-08
+    },
+    {
+      "polarization": "normal",
+      "x_over_h": 0.25,
+      "gain": 0.9999999999999987,
+      "most_negative": -0.999640064788338,
+      "momentum_error": 1.1375723463213916e-07,
+      "impulse_error": 6.571804831573269e-08
+    },
+    {
+      "polarization": "normal",
+      "x_over_h": 0.5,
+      "gain": 1.0000000000000027,
+      "most_negative": -1.0000000000000002,
+      "momentum_error": 1.036958305888902e-07,
+      "impulse_error": 7.106155719416307e-09
+    }
+  ],
+  "shear": [
+    {
+      "wavelength_sites": 8,
+      "predicted": 0.999980525594586,
+      "measured": 0.9999805255946039,
+      "nu_ratio": 1.0523674767272122,
+      "predicted_constant_005_nu_ratio": 3.197366334248691
+    },
+    {
+      "wavelength_sites": 16,
+      "predicted": 0.999995313901094,
+      "measured": 0.9999953139011635,
+      "nu_ratio": 1.0129113456373122,
+      "predicted_constant_005_nu_ratio": 1.5495914994409947
+    },
+    {
+      "wavelength_sites": 32,
+      "predicted": 0.9999988396871305,
+      "measured": 0.9999988396871097,
+      "nu_ratio": 1.003215732470201,
+      "predicted_constant_005_nu_ratio": 1.1373974201578556
+    },
+    {
+      "wavelength_sites": 64,
+      "predicted": 0.9999997106192435,
+      "measured": 0.9999997106192641,
+      "nu_ratio": 1.0008030866783544,
+      "predicted_constant_005_nu_ratio": 1.0343491052035154
+    }
+  ],
+  "modes": [
+    {
+      "velocity": [
+        0.06,
+        0.0,
+        0.0
+      ],
+      "wave": [
+        0.5,
+        0.0,
+        0.0
+      ],
+      "gain": 0.9999999999999991,
+      "cycles_per_step": 0.5
+    },
+    {
+      "velocity": [
+        0.06,
+        0.0,
+        0.0
+      ],
+      "wave": [
+        0.0,
+        0.5,
+        0.5
+      ],
+      "gain": 0.9996400647883388,
+      "cycles_per_step": 1.6427005467020158e-20
+    },
+    {
+      "velocity": [
+        0.05,
+        0.03,
+        0.015
+      ],
+      "wave": [
+        0.5,
+        0.015625,
+        0.015625
+      ],
+      "gain": 1.0000110906114688,
+      "cycles_per_step": 0.49929175442465257
+    },
+    {
+      "velocity": [
+        0.1,
+        0.0,
+        0.0
+      ],
+      "wave": [
+        0.015625,
+        0.46875,
+        0.46875
+      ],
+      "gain": 1.000422147943794,
+      "cycles_per_step": 0.0020501304156279082
+    }
+  ]
+}

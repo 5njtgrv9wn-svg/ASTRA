@@ -22,7 +22,7 @@ build/libastra_les.so: flow.cpp lattice.h wale.h radiation.h skin.h surface.h re
 	@mkdir -p build
 	$(CXX) $(FLAGS) $(CXXFLAGS) flow.cpp -o $@
 check: all
-	$(PYTHON) -m unittest -v test_les test_surface test_cavity test_wale
+	$(PYTHON) -m unittest -v test_les test_surface test_cavity test_wale test_wale_modes test_hrr
 check-refinement: all
 	$(PYTHON) -m unittest -v test_refinement
 refinement: check-refinement

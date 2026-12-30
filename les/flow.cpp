@@ -153,13 +153,17 @@ class Flow {
   friend class Refinement;  // optional controller, uniform layout and stepping unchanged
   const int nx, ny, nz, workers, iterations;
   const Index n;
-  const bool periodic, channel, recursive;
+  const bool periodic, channel, recursive, hybrid;
   const V freestream;
   V stream;
   const double tau, cs2, cw2;
   double keep_bulk=0.;  // adjustable only inside a closed 3-D wall
   std::vector<double> current, candidate;
   std::vector<V> streamed;  // WALE only. Immutable throughout repeated wall trials.
+  // The HRR observable is committed atomically with the populations. Sharp
+  // trials stage a sparse correction to the reusable free-flow predictor.
+  std::vector<double> beta, predicted_beta;
+  std::vector<std::pair<int,double>> changed_beta;
   bool predicted = false;
   std::vector<unsigned> errors;
   std::vector<int> slot;
@@ -242,7 +246,7 @@ class Flow {
     if (outlet.enabled()) outlet.reconstruct(candidate.data(),n,recursive);
   }
 
-  template<bool rr>
+  template<bool rr, bool blend=false>
   unsigned wale_row(int x, int y) {
     const Incoming a = incoming_row(x,y);
     auto row = [&](int i, int j) { return streamed.data()+site(wrap(i,nx),wrap(j,ny),0); };
@@ -252,9 +256,9 @@ class Flow {
     unsigned bad=0;
     for (int z=0; z<nz; ++z) {
       const int zm=wrap(z-1,nz), zp=wrap(z+1,nz);
-      const double eddy = wale::viscosity((xp[z]-xm[z])*.5,(yp[z]-ym[z])*.5,
-                                          (u[zp]-u[zm])*.5,cw2);
-      if (wale::relax<rr>(a,out,n,z,zm,zp,tau,eddy) &&
+      const V gradient[]={(xp[z]-xm[z])*.5,(yp[z]-ym[z])*.5,(u[zp]-u[zm])*.5};
+      double* weight=blend ? predicted_beta.data()+start+z : nullptr;
+      if (wale::relax<rr,blend>(a,out,n,z,zm,zp,tau,cw2,gradient,weight) &&
           !(surface && surface->provisional(int(start+z)))) bad=1;
     }
     return bad;
@@ -286,7 +290,8 @@ class Flow {
     run_workers(rows,workers,[&](size_t begin, size_t end) {
       for (size_t j=begin; j<end; ++j) {
         const int x=int(j/ny)+(periodic?0:1), y=int(j%ny);
-        errors[j] = recursive ? wale_row<true>(x,y) : wale_row<false>(x,y);
+        errors[j] = hybrid ? wale_row<true,true>(x,y) :
+                    recursive ? wale_row<true>(x,y) : wale_row<false>(x,y);
       }
     });
     if (std::find(errors.begin(),errors.begin()+rows,1u) != errors.begin()+rows)
@@ -430,12 +435,14 @@ class Flow {
 
  public:
   Flow(int x, int y, int z, int boundary, int threads, int ib_iterations,
-       double tau0, double cs, V velocity, bool start_at_rest, bool recursive_, double cw=0.)
+       double tau0, double cs, V velocity, bool start_at_rest, bool recursive_, double cw=0.,
+       bool hybrid_=false)
       : nx(x), ny(y), nz(z), workers(threads), iterations(ib_iterations),
         n(grid_size(x,y,z)), periodic(boundary==Periodic), channel(boundary==Channel),
-        recursive(recursive_), freestream(velocity),
+        recursive(recursive_), hybrid(hybrid_), freestream(velocity),
         stream(start_at_rest? V{} : velocity), tau(tau0), cs2(cs*cs), cw2(cw*cw),
-        current(n*fields), candidate(n*fields), streamed(cw2>0.?n:0), errors(size_t(x)*y), slot(n,-1),
+        current(n*fields), candidate(n*fields), streamed(cw2>0.?n:0),
+        beta(hybrid?n:0), predicted_beta(hybrid?n:0), errors(size_t(x)*y), slot(n,-1),
         outlet(boundary==Radiation,x,y,z,velocity.x) {
     for (int q=0; q<Q; ++q) {
       double* f = current.data()+n*q;
@@ -464,6 +471,7 @@ class Flow {
       if (recursive) Third(r,v).add(candidate.data()+i,n);
       candidate[Q*n+i] = 0.;
     }
+    if (hybrid) std::fill(predicted_beta.begin(),predicted_beta.end(),0.);
     commit();
   }
 
@@ -517,7 +525,11 @@ class Flow {
       predict();
       surface->prepare(current.data(),candidate.data());
     }
-    if (recursive)
+    if (hybrid) {
+      changed_beta.clear();
+      surface->apply<true,true>(current.data(),candidate.data(),slot.data(),tau,cs2,x,u,force,info,
+                                keep_bulk,cw2,streamed.data(),&changed_beta);
+    } else if (recursive)
       surface->apply<true>(current.data(),candidate.data(),slot.data(),tau,cs2,x,u,force,info,
                            keep_bulk,cw2,streamed.data());
     else
@@ -537,6 +549,17 @@ class Flow {
   // Only accepted time levels are exposed through output and checkpoint.
   void commit() noexcept {
     current.swap(candidate);
+    if (hybrid) {
+      for (const auto& [id,value] : changed_beta) predicted_beta[id]=value;
+      // End-plane populations are reconstructed after collision. There is
+      // no independent stress blend at either imposed boundary.
+      if (!periodic) {
+        const Index end=Index(ny)*nz;
+        std::fill_n(predicted_beta.data(),end,0.);
+        std::fill_n(predicted_beta.data()+n-end,end,0.);
+      }
+      beta.swap(predicted_beta);
+    }
     if (surface) surface->commit();
     predicted = false;
   }
@@ -561,6 +584,22 @@ class Flow {
     return true;
   }
   void checkpoint(double* out) const { std::copy(current.begin(),current.end(),out); }
+  void hrr_weights(double* values, bool restore) {
+    if (!hybrid) throw std::runtime_error("HRR weights require a defect blend");
+    if (!restore) {
+      std::copy(beta.begin(),beta.end(),values);
+      return;
+    }
+    const Index end=periodic?0:Index(ny)*nz;
+    std::vector<std::uint8_t> excluded(surface?n:0);
+    if (surface) surface->mask(excluded.data());
+    for (Index i=0; i<n; ++i) {
+      const bool inactive=i<end || i>=n-end || (surface && excluded[i]);
+      if (!(values[i]>=0. && values[i]<=1.) || (inactive && values[i]!=0.))
+        throw std::runtime_error("invalid checkpoint HRR weights");
+    }
+    std::copy_n(values,n,beta.data());
+  }
   void restore(const double* in) {
     for (Index i=0; i<n; ++i) {
       const auto a = macro(in,n,i);
@@ -607,17 +646,32 @@ const char* astra_les_create(Flow** f, int nx, int ny, int nz, int boundary, int
                              int iters, double tau, double cs, const double* u, int ramp) {
   return astra_les_create_mode(f,nx,ny,nz,boundary,threads,iters,tau,cs,u,ramp,0);
 }
-const char* astra_les_create_wale(Flow** f, int nx, int ny, int nz, int boundary, int threads,
-                                 int iters, double tau, double cs, const double* u, int ramp,
-                                 int recursive, double cw) {
+static const char* create_wale(Flow** f, int nx, int ny, int nz, int boundary, int threads,
+                               int iters, double tau, double cs, const double* u, int ramp,
+                               int recursive, double cw, bool hybrid) {
   return attempt([&] {
     if (boundary!=les::Open && boundary!=les::Periodic && boundary!=les::Radiation)
       throw std::invalid_argument("WALE requires an open, periodic or radiation grid");
     if (recursive!=0 && recursive!=1) throw std::invalid_argument("unknown LES collision");
     if (!(cs==0. && cw>0. && cw<=1. && cw*cw>0.))
       throw std::invalid_argument("WALE requires cs=0 and 0 < cw <= 1 with representable square");
-    *f = new Flow(nx,ny,nz,boundary,threads,iters,tau,cs,les::read3(u),ramp,recursive,cw);
+    if (hybrid && !recursive)
+      throw std::invalid_argument("defect HRR requires recursive collision");
+    *f = new Flow(nx,ny,nz,boundary,threads,iters,tau,cs,les::read3(u),ramp,recursive,cw,hybrid);
   });
+}
+const char* astra_les_create_wale(Flow** f, int nx, int ny, int nz, int boundary, int threads,
+                                 int iters, double tau, double cs, const double* u, int ramp,
+                                 int recursive, double cw) {
+  return create_wale(f,nx,ny,nz,boundary,threads,iters,tau,cs,u,ramp,recursive,cw,false);
+}
+const char* astra_les_create_hrr(Flow** f, int nx, int ny, int nz, int boundary, int threads,
+                                int iters, double tau, double cs, const double* u, int ramp,
+                                int recursive, double cw) {
+  return create_wale(f,nx,ny,nz,boundary,threads,iters,tau,cs,u,ramp,recursive,cw,true);
+}
+const char* astra_les_hrr_weights(Flow* f, double* values, int restore) {
+  return attempt([&] { f->hrr_weights(values,restore!=0); });
 }
 void astra_les_destroy(Flow* f) { delete f; }
 const char* astra_les_init(Flow* f, const double* u, const double* r) {

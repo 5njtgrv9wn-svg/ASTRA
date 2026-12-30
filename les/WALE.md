@@ -2,6 +2,8 @@
 
 Use WALE to test whether an exterior load depends on the subgrid response to shear. It strongly reduced modeled viscosity near a stationary laminar wall in the tests below. Rotation still produces viscosity, and a coarse periodic vortex still dissipated too early. A wing calculation needs separate grid, time-step, wall-treatment and force-history checks.
 
+**Check for alternating loads.** On a coarse fixed foil we found a growing, nearly two-step oscillation with WALE, recursive collision and diffuse markers. The [local stability study](WALE_MODES.md) reproduces the instability and tests an optional stress blend. All results on this page use the original unblended collision.
+
 ## Selection and scope
 
 Rebuild with `make les`, restart Python and put the ASTRA `les` directory on `PYTHONPATH`. Set all three closure arguments explicitly.
@@ -22,7 +24,7 @@ with Flow(shape, dx=.005, dt=.00004, rho=1.2, nu=1.5e-5,
 * The default is unchanged, `sgs="smagorinsky", cs=.16, cw=None`. For a molecular control set `cs=0.` alone. WALE requires `cs=0.` and a finite dimensionless `0 < cw <= 1` whose square is representable. The upper bound is an input guard. The comparison fixes $C_w=0.5$ from the [original coefficient study](https://gibbs.science/les/handouts/nicoud_ducros_1999.pdf#page=16), which also reports some grid dependence. No coefficient was fitted to these tests.
 * Both [collision rules](METHOD.md#collision-and-sgs-closure) support WALE on uniform `periodic`, `open` and `radiation` grids. Free flow, [all three diffuse marker kernels](README.md#choosing-a-diffuse-marker-kernel) and exterior [sharp surfaces](SURFACE.md) are supported. Plane channels, sealed interiors and two-level grids reject WALE. Their wall or overlap gradient stencils would need separate treatment.
 * The extra first-moment buffer adds 24 bytes per site to `Flow.grid_bytes`. Allow additional sparse scratch for sharp walls, including three doubles per affected site and a wider undo list. The checkpoint still stores 19 populations and the latest subgrid viscosity per site. The first-moment buffer is reproducible from the populations.
-* WALE uses version 7 checkpoints for free flow and markers, version 8 for sharp surfaces with link history. Loading requires explicit closure, coefficient, collision, boundary and marker settings. Existing checkpoints keep versions 3 through 6. Older native libraries lack the WALE constructor. The wrapper detects this before advancing flow.
+* Unblended WALE uses version 7 checkpoints for free flow and markers, version 8 for sharp surfaces with link history. The [experimental stress blend](WALE_MODES.md#opt-in-stress-blend) adds two scalar buffers and uses versions 9 and 10. Loading requires explicit closure, coefficient, collision, boundary and marker settings. Existing checkpoints keep versions 3 through 6. Older native libraries lack the WALE constructor. The wrapper detects this before advancing flow.
 
 ## Tensor and scales
 

@@ -31,8 +31,8 @@ MODELS = {
 GRIDS = (32, 64)
 
 
-def legacy(directory):
-    """Compare identical pre-WALE calls and full checkpoints on the same host.
+def legacy(directory, *, pre_hrr=False):
+    """Compare identical legacy calls and full checkpoints on the same host.
 
     Only pass a trusted, separately built checkout. This executes its wrapper
     and native library alongside the current ones.
@@ -42,20 +42,31 @@ def legacy(directory):
     old = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = old
     spec.loader.exec_module(old)
-    if hasattr(old._library(), "astra_les_create_wale"):
+    if pre_hrr:
+        if (not hasattr(old._library(), "astra_les_create_wale") or
+                hasattr(old._library(), "astra_les_create_hrr")):
+            raise ValueError(f"{directory} must contain a WALE build preceding defect HRR")
+    elif hasattr(old._library(), "astra_les_create_wale"):
         raise ValueError(f"{directory} must contain a pre-WALE build")
     count = 0
     with TemporaryDirectory() as tmp:
         before, after = Path(tmp)/"before.npz", Path(tmp)/"after.npz"
+        labels = ("off", "smagorinsky", "wale") if pre_hrr else ("off", "smagorinsky")
+        modes = ["free", "roma", "linear", "sharp", "volume", "reference"]
+        if pre_hrr and hasattr(old._library(), "astra_les_trial_bao5"):
+            modes.append("bao5")
         cases = product(("periodic", "open", "radiation", "channel"), ("regularized", "recursive"),
-                        (0., .16), ("free", "roma", "linear", "sharp", "volume", "reference"))
-        for bc, collision, cs, mode in cases:
+                        labels, modes)
+        for bc, collision, label, mode in cases:
             sealed = mode in ("volume", "reference")
             if sealed and bc != "periodic":
                 continue
-            args = {"shape": (18, 13, 12), "dx": .01, "dt": .0004, "nu": .003, "rho": 1.25, "cs": cs,
+            if label == "wale" and (sealed or bc == "channel"):
+                continue
+            args = {"shape": (18, 13, 12), "dx": .01, "dt": .0004, "nu": .003, "rho": 1.25,
+                    **MODELS[label],
                     "collision": collision, "boundary": bc, "velocity": (.25, 0., 0.),
-                    "marker_kernel": "linear" if mode == "linear" else "roma"}
+                    "marker_kernel": mode if mode in ("linear", "bao5") else "roma"}
             if bc in ("open", "radiation"):
                 args.update(gust_frequency=20., gust_amplitude=.004, ramp_steps=3)
             with old.Flow(**args) as f, Flow(**args) as g:
@@ -210,13 +221,15 @@ def main():
     task.add_argument("--out", type=Path, help="new study folder")
     task.add_argument("--compare-legacy", type=Path, metavar="LES",
                       help="compare checkpoints with the wrapper and library in a trusted pre-WALE les folder")
+    task.add_argument("--compare-pre-hrr", type=Path, metavar="LES",
+                      help="compare with a trusted WALE build preceding defect HRR")
     parser.add_argument("--reuse-tgv", type=Path, help="existing WALE folders tgv32 and tgv64 under this root")
     parser.add_argument("--plot", action="store_true", help="include comparison.svg using Matplotlib")
     args = parser.parse_args()
-    if args.compare_legacy:
+    if args.compare_legacy or args.compare_pre_hrr:
         if args.reuse_tgv or args.plot:
             parser.error("--reuse-tgv and --plot need --out")
-        return legacy(args.compare_legacy)
+        return legacy(args.compare_legacy or args.compare_pre_hrr, pre_hrr=bool(args.compare_pre_hrr))
     args.out.mkdir(parents=True, exist_ok=False)
     root = args.reuse_tgv
     if root is None:

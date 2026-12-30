@@ -98,10 +98,12 @@ inline Third third_change(const double* f, Index n, Macro before, Macro after) {
 // non-equilibrium moment. Default trace relaxation at rate 1 damps dilatational waves.
 // Both equilibria and retained stresses are evaluated together, in opposite pairs.
 struct Incoming { const double* p[Q]; };
-template<bool recursive, bool coarse=false, bool cavity=false>
+template<bool recursive, bool coarse=false, bool cavity=false, bool hybrid=false>
 inline unsigned collide(const Incoming& a, double* out, Index n, int i, int zm, int zp,
-                        double tau0, double cs2, double keep_bulk=0.) {
+                        double tau0, double cs2, double keep_bulk=0.,
+                        const V* gradient=nullptr, double* beta=nullptr) {
   static_assert(!(coarse && cavity));
+  static_assert(!hybrid || (recursive && !coarse && !cavity));
   const auto& p = a.p;
   const double x = p[1][i]+p[2][i], y = p[3][i]+p[4][i], z = p[5][zm]+p[6][zp];
   const double xy = p[7][i]+p[8][i], yx = p[9][i]+p[10][i];
@@ -120,13 +122,33 @@ inline unsigned collide(const Incoming& a, double* out, Index n, int i, int zm, 
   const double y2 = y+plane_xy+plane_yz-my*v;
   const double z2 = z+plane_xz+plane_yz-mz*w;
   const double isotropic = (x2+y2+z2)/3;
-  const double ax = x2-isotropic, ay = y2-isotropic, az = z2-isotropic;
-  const double bxy = xy-yx-mx*v, bxz = xz-zx-mx*w, byz = yz-zy-my*w;
+  double ax = x2-isotropic, ay = y2-isotropic, az = z2-isotropic;
+  double bxy = xy-yx-mx*v, bxz = xz-zx-mx*w, byz = yz-zy-my*w;
   const double s2 = ax*ax + ay*ay + az*az + 2*(bxy*bxy + bxz*bxz + byz*byz);
   // |S| = sqrt(2 Pi':Pi')/(2 rho c_sound^2 tau), tau = tau0 + 3 Cs^2 |S|.
   const double tau = cs2 == 0. ? tau0 :
       0.5*(tau0 + std::sqrt(tau0*tau0 + 18*cs2*inv*std::sqrt(2*s2)));
   out[Q*n+i] = (tau-tau0)/3;
+  if constexpr (hybrid) {
+    // HRR with a bounded local weight. Compare the incoming deviatoric
+    // stress against its Chapman-Enskog estimate from streamed velocities.
+    // The original guard below still uses the unblended s2.
+    const V gx=gradient[0], gy=gradient[1], gz=gradient[2];
+    const double t=(gx.x+gy.y+gz.z)/3., scale=-r*tau/3.;
+    const double ex=ax-2.*scale*(gx.x-t), ey=ay-2.*scale*(gy.y-t), ez=az-2.*scale*(gz.z-t);
+    const double exy=bxy-scale*(gx.y+gy.x), exz=bxz-scale*(gx.z+gz.x), eyz=byz-scale*(gy.z+gz.y);
+    const double e2=ex*ex+ey*ey+ez*ez+2.*(exy*exy+exz*exz+eyz*eyz);
+    const double defect=2.25*inv*inv*e2;
+    if (!(defect>=0. && std::isfinite(defect))) return 1;
+    const double b=defect/(1.+defect);
+    if (!(b>=0. && b<=1.)) return 1;
+    *beta=b;
+    ax-=b*ex; ay-=b*ey; az-=b*ez;
+    bxy-=b*exy; bxz-=b*exz; byz-=b*eyz;
+    // A very narrow sharp cut can produce an extreme finite gradient.
+    // Reject excessive reconstructed stress as well as excessive raw stress.
+    if (!(ax*ax+ay*ay+az*az+2.*(bxy*bxy+bxz*bxz+byz*byz)<1.)) return 1;
+  }
   const double keep = 1. - 1./tau;
   double base = r - 1.5*(mx*u + my*v + mz*w);
   double sx = 4.5*(mx*u+keep*ax), sy = 4.5*(my*v+keep*ay), sz = 4.5*(mz*w+keep*az);

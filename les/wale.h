@@ -44,10 +44,12 @@ inline V velocity(const Incoming& a, int i, int zm, int zp) {
 
 // Supply the full shear relaxation time, disabling the stress-based
 // Smagorinsky solve. Save the viscosity itself, even if tau rounds to tau0.
-template<bool recursive>
+template<bool recursive, bool hybrid=false>
 inline unsigned relax(const Incoming& a, double* out, Index n, int i, int zm, int zp,
-                      double tau0, double eddy) {
-  const unsigned bad = collide<recursive>(a,out,n,i,zm,zp,tau0+3.*eddy,0.);
+                      double tau0, double cw2, const V* gradient, double* beta=nullptr) {
+  const double eddy=viscosity(gradient[0],gradient[1],gradient[2],cw2);
+  const unsigned bad = collide<recursive,false,false,hybrid>(
+      a,out,n,i,zm,zp,tau0+3.*eddy,0.,0.,gradient,beta);
   out[Q*n+i] = eddy;
   return bad || !(eddy>=0. && std::isfinite(eddy));
 }

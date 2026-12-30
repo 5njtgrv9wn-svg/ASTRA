@@ -109,7 +109,10 @@ class RefinedFlow:
     def __init__(self, shape, dx, dt, rho, nu, velocity=(0., 0., 0.),
                  origin=(0., 0., 0.), cs=0.16, boundary="open", ib_iterations=3, threads=1,
                  ramp_steps=0, gust_amplitude=0., gust_frequency=0., gust_cycles=0,
-                 collision="regularized", marker_kernel="roma", *, fine_box, sgs="smagorinsky", cw=None):
+                 collision="regularized", marker_kernel="roma", *, fine_box, sgs="smagorinsky", cw=None,
+                 hrr=None):
+        if hrr is not None:
+            raise ValueError("defect HRR requires a uniform grid")
         if sgs != "smagorinsky" or cw is not None:
             raise ValueError("RefinedFlow supports Smagorinsky only. WALE requires a uniform grid")
         shape = _shape(shape)
@@ -173,11 +176,13 @@ class RefinedFlow:
                 tuple(b-2*cut for b, cut in zip(hi, self._cut)))
 
     @staticmethod
-    def grid_bytes(shape, boundary="open", *, fine_box, sgs="smagorinsky"):
+    def grid_bytes(shape, boundary="open", *, fine_box, sgs="smagorinsky", hrr=None):
         """Estimate native storage, allowing 2x vector capacity for interface lists.
 
         Excludes temporary fields, Python, marker and sharp-surface allocations.
         """
+        if hrr is not None:
+            raise ValueError("defect HRR requires a uniform grid")
         if sgs != "smagorinsky":
             raise ValueError("WALE requires a uniform grid")
         _, fine, coarse, cut = _layout(_shape(shape), boundary, fine_box)

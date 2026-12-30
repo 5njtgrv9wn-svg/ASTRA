@@ -25,6 +25,8 @@ _CAVITY_VERSION = 5  # initial reference density and whole-cell fluctuations
 _VOLUME_VERSION = 6  # geometric volume times the mean density
 _WALE_VERSION = 7  # uniform flow with explicitly recorded WALE coefficient
 _WALE_SURFACE_VERSION = 8  # WALE with sharp exterior and reflected-link history
+_HRR_VERSION = 9  # defect-weighted recursive stress and last accepted weights
+_HRR_SURFACE_VERSION = 10  # as above with a sharp exterior wall
 _STATE_FIELDS = 20  # 19 populations plus the last local SGS viscosity
 _PTR = ct.POINTER(ct.c_double)
 _INDEX_PTR = ct.POINTER(ct.c_int64)
@@ -61,6 +63,10 @@ def _library():
     if hasattr(lib, "astra_les_create_wale"):
         bind("create_wale", err, ct.POINTER(obj), integer, integer, integer, integer,
              integer, integer, real, real, _PTR, integer, integer, real)
+    if hasattr(lib, "astra_les_create_hrr") and hasattr(lib, "astra_les_hrr_weights"):
+        bind("create_hrr", err, ct.POINTER(obj), integer, integer, integer, integer,
+             integer, integer, real, real, _PTR, integer, integer, real)
+        bind("hrr_weights", err, obj, _PTR, integer)
     bind("destroy", None, obj)
     bind("init", err, obj, _PTR, _PTR)
     bind("trial", err, obj, real, real, ct.c_size_t, _PTR, _PTR, _PTR, _PTR, _PTR)
@@ -219,6 +225,7 @@ class Config:
     marker_kernel = "roma"  # keep the original asdict() and checkpoint metadata
     sgs = "smagorinsky"
     cw = None
+    hrr = None
 
 
 @dataclass(frozen=True)
@@ -233,11 +240,18 @@ class _WaleConfig(Config):
     cw: float = 0.5
 
 
-def _check_sgs(sgs, boundary):
+@dataclass(frozen=True)
+class _HrrConfig(_WaleConfig):
+    hrr: str = "defect"
+
+
+def _check_sgs(sgs, boundary, hrr=None):
     if not isinstance(sgs, str) or sgs not in ("smagorinsky", "wale"):
         raise ValueError("sgs must be 'smagorinsky' or 'wale'")
     if sgs == "wale" and boundary not in ("periodic", "open", "radiation"):
         raise ValueError("WALE requires boundary='periodic', 'open' or 'radiation'")
+    if hrr is not None and (not isinstance(hrr, str) or hrr != "defect" or sgs != "wale"):
+        raise ValueError("hrr must be None or 'defect' with sgs='wale'")
 
 
 class Flow:
@@ -256,6 +270,8 @@ class Flow:
     Use cs=0 to disable the Smagorinsky model.
     Select sgs='wale', cs=0, cw=0.5 for wall-adapting local eddy viscosity
     on a uniform periodic, open or radiation grid with exterior flow.
+    Experimental hrr='defect' blends the recursive WALE stress locally with
+    a velocity-gradient estimate. Use hrr_weights() to inspect activation.
     With open ends, ramp_steps initializes rest with a half-cosine inlet ramp.
     A gust adds a sinusoid along z starting at t=0 and shares this ramp.
     """
@@ -263,9 +279,12 @@ class Flow:
     def __init__(self, shape, dx, dt, rho, nu, velocity=(0., 0., 0.),
                  origin=(0., 0., 0.), cs=0.16, boundary="open", ib_iterations=3, threads=1,
                  ramp_steps=0, gust_amplitude=0., gust_frequency=0., gust_cycles=0,
-                 collision="regularized", marker_kernel="roma", *, sgs="smagorinsky", cw=None):
+                 collision="regularized", marker_kernel="roma", *, sgs="smagorinsky", cw=None,
+                 hrr=None):
         shape = _shape(shape)
-        _check_sgs(sgs, boundary)
+        _check_sgs(sgs, boundary, hrr)
+        if hrr is not None and collision != "recursive":
+            raise ValueError("hrr='defect' requires collision='recursive'")
         if sgs == "wale":
             if (any(isinstance(v, (bool, np.bool_)) or
                     not isinstance(v, (float, int, np.floating, np.integer)) for v in (cs, cw))
@@ -309,6 +328,9 @@ class Flow:
         if sgs == "wale":
             config = _WaleConfig
             extra = dict(marker_kernel=marker_kernel, sgs=sgs, cw=cw)
+            if hrr is not None:
+                config = _HrrConfig
+                extra["hrr"] = hrr
         self._config = config(shape, dx, dt, rho, nu, velocity, origin, cs,
                               boundary, ib_iterations, threads, ramp_steps, gust_amplitude,
                               gust_frequency, gust_cycles, collision, **extra)
@@ -350,7 +372,12 @@ class Flow:
         self._handle = ct.c_void_p()
         args = (ct.byref(self._handle), *shape, mode, threads, ib_iterations, tau, cs,
                 _ptr(inlet), bool(ramp_steps))
-        if sgs == "wale":
+        if hrr is not None:
+            if (not hasattr(self._lib, "astra_les_create_hrr") or
+                    not hasattr(self._lib, "astra_les_hrr_weights")):
+                raise RuntimeError("Defect HRR requires rebuilding ASTRA LES and restarting Python")
+            _check(self._lib.astra_les_create_hrr(*args, 1, cw))
+        elif sgs == "wale":
             if not hasattr(self._lib, "astra_les_create_wale"):
                 raise RuntimeError("WALE requires rebuilding ASTRA LES and restarting Python")
             _check(self._lib.astra_les_create_wale(*args, int(collision == "recursive"), cw))
@@ -369,13 +396,15 @@ class Flow:
         self._bulk_tau = None
 
     @staticmethod
-    def grid_bytes(shape, boundary="open", *, sgs="smagorinsky"):
+    def grid_bytes(shape, boundary="open", *, sgs="smagorinsky", hrr=None):
         """Persistent native grid allocation, excluding marker scratch and snapshots."""
         nx, ny, nz = _shape(shape)
-        _check_sgs(sgs, boundary)
+        _check_sgs(sgs, boundary, hrr)
         scratch = 2*4*8*ny*nz if boundary == "radiation" else 0
         if sgs == "wale":
             scratch += 3*8*nx*ny*nz
+        if hrr is not None:
+            scratch += 2*8*nx*ny*nz
         return (2*_STATE_FIELDS*8 + 4)*nx*ny*nz + 4*nx*ny + scratch
 
     @property
@@ -705,6 +734,20 @@ class Flow:
             self._lib.astra_les_fields(self._handle, _ptr(u), _ptr(r), _ptr(sgs))
             return self._observables(u, r, sgs)
 
+    def hrr_weights(self):
+        """Last committed dimensionless stress weights in (x,y,z) order.
+
+        Imposed end planes and excluded solid sites have zero weight. Call
+        only with hrr='defect'. A pending trial never changes this observable.
+        """
+        with self._lock:
+            self._ensure_open()
+            if self.config.hrr is None:
+                raise RuntimeError("hrr_weights() requires hrr='defect'")
+            weights = np.empty(self.shape)
+            _check(self._lib.astra_les_hrr_weights(self._handle, _ptr(weights), 0))
+            return weights
+
     def probes(self, indices):
         """Read committed SI observables at n integer (i,j,k) sites in supplied order.
 
@@ -743,7 +786,10 @@ class Flow:
                 history = np.empty(self._last["links"]+1)
                 _check(self._lib.astra_les_surface_history(self._handle, _ptr(history), history.size, 0))
                 arrays.update(surface_points=p, surface_triangles=t, surface_history=history)
-            if self.config.sgs == "wale":
+            if self.config.hrr is not None:
+                data["version"] = _HRR_VERSION if self._surface is None else _HRR_SURFACE_VERSION
+                arrays["hrr_weights"] = self.hrr_weights()
+            elif self.config.sgs == "wale":
                 data["version"] = _WALE_VERSION if self._surface is None else _WALE_SURFACE_VERSION
             meta = json.dumps(data, allow_nan=False)
             tmp = NamedTemporaryFile(dir=path.parent, delete=False)
@@ -761,18 +807,28 @@ class Flow:
             meta = json.loads(str(data["metadata"].item()))
             version = meta["version"]
             if version not in (_VERSION, _SURFACE_VERSION, _CAVITY_VERSION, _VOLUME_VERSION,
-                               _WALE_VERSION, _WALE_SURFACE_VERSION):
+                               _WALE_VERSION, _WALE_SURFACE_VERSION, _HRR_VERSION, _HRR_SURFACE_VERSION):
                 raise ValueError("unsupported ASTRA LES checkpoint version")
             config = meta["config"]
-            if version in (_WALE_VERSION, _WALE_SURFACE_VERSION):
+            if not isinstance(config, dict):
+                raise ValueError("invalid checkpoint configuration")
+            hybrid = version in (_HRR_VERSION, _HRR_SURFACE_VERSION)
+            if not hybrid and ("hrr" in config or "hrr_weights" in data.files):
+                raise ValueError("unexpected HRR state in legacy checkpoint")
+            if hybrid or version in (_WALE_VERSION, _WALE_SURFACE_VERSION):
                 # No silent defaults on a closure-specific restart. In particular,
                 # a missing collision or boundary setting could change the solution.
-                if (not isinstance(version, int) or not isinstance(config, dict) or
-                        config.get("sgs") != "wale" or set(config) != {f.name for f in fields(_WaleConfig)}):
+                expected_config = _HrrConfig if hybrid else _WaleConfig
+                if (not isinstance(version, int) or
+                        config.get("sgs") != "wale" or set(config) != {f.name for f in fields(expected_config)}):
                     raise ValueError("invalid WALE checkpoint settings")
                 expected = {"metadata", "state"}
                 keys = {"version", "config", "last"}
-                if version == _WALE_SURFACE_VERSION:
+                if hybrid:
+                    if config.get("hrr") != "defect" or config.get("collision") != "recursive":
+                        raise ValueError("invalid HRR checkpoint settings")
+                    expected.add("hrr_weights")
+                if version in (_WALE_SURFACE_VERSION, _HRR_SURFACE_VERSION):
                     expected.update(("surface_points", "surface_triangles", "surface_history"))
                     keys.add("periodic_y")
                 if set(data.files) != expected or meta.keys() != keys:
@@ -785,7 +841,7 @@ class Flow:
                 config["threads"] = threads
             flow = cls(**config)
             try:
-                sharp = version not in (_VERSION, _WALE_VERSION)
+                sharp = version not in (_VERSION, _WALE_VERSION, _HRR_VERSION)
                 if sharp:
                     rule = {_CAVITY_VERSION: "reference", _VOLUME_VERSION: "volume"}.get(meta["version"])
                     flow.set_surface(data["surface_points"], data["surface_triangles"],
@@ -818,6 +874,12 @@ class Flow:
                                    if k not in ("force", "inlet_velocity", "wall_transport_impulse"))):
                     raise ValueError("invalid checkpoint diagnostics")
                 _check(flow._lib.astra_les_restore(flow._handle, _ptr(state)))
+                if hybrid:
+                    weights = _array(data["hrr_weights"], shape, "hrr_weights")
+                    if (not np.isfinite(weights).all() or np.any((weights < 0.) | (weights > 1.))
+                            or (not last["step"] and np.any(weights))):
+                        raise ValueError("invalid checkpoint HRR weights")
+                    _check(flow._lib.astra_les_hrr_weights(flow._handle, _ptr(weights), 1))
                 flow._last = last
                 return flow
             except BaseException:

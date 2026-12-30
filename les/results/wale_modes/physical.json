@@ -1,0 +1,286 @@
+{
+  "original": {
+    "sheet-roma-24": {
+      "cells": 24,
+      "steps": 1728,
+      "velocity_relative_l2": 0.2240082622766826,
+      "force_relative_error": 0.23968866966667274,
+      "force_amplitude_pa": 0.16722912159684128,
+      "exact_amplitude_pa": 0.14149711438672552,
+      "phase_error_deg": 8.236163921001037,
+      "slip_max_m_s": 6.759683242224189e-16
+    },
+    "sheet-linear-24": {
+      "cells": 24,
+      "steps": 1728,
+      "velocity_relative_l2": 0.07710625049207308,
+      "force_relative_error": 0.08086176205712375,
+      "force_amplitude_pa": 0.1501214852108753,
+      "exact_amplitude_pa": 0.14149711438672552,
+      "phase_error_deg": 2.956147363620987,
+      "slip_max_m_s": 8.821068875342064e-16
+    },
+    "sheet-roma-48": {
+      "cells": 48,
+      "steps": 6912,
+      "velocity_relative_l2": 0.11569651336219511,
+      "force_relative_error": 0.11917138111042473,
+      "force_amplitude_pa": 0.15387094044159993,
+      "exact_amplitude_pa": 0.14149711438672552,
+      "phase_error_deg": 4.4493326693249715,
+      "slip_max_m_s": 1.7057886959693332e-15
+    },
+    "sheet-linear-48": {
+      "cells": 48,
+      "steps": 6912,
+      "velocity_relative_l2": 0.04031924802020281,
+      "force_relative_error": 0.041128834772365314,
+      "force_amplitude_pa": 0.14575056083205662,
+      "exact_amplitude_pa": 0.14149711438672552,
+      "phase_error_deg": 1.5847362342438605,
+      "slip_max_m_s": 1.8214596497756474e-15
+    },
+    "couette-4": {
+      "cells": 4,
+      "steps": 160,
+      "collision": "recursive",
+      "velocity_l2": 0.015413271889672054,
+      "exact_torque_Nm": -0.041887902047863905,
+      "inner_Nm": -0.04179251064978223,
+      "outer_Nm": 0.04179924631827558,
+      "torque_relative": -0.0022773018799717715,
+      "work_ratio": 0.9977226981200283,
+      "torque_noise": 1.5854138513063233e-05,
+      "links": 776,
+      "fallback": 0
+    },
+    "couette-8": {
+      "cells": 8,
+      "steps": 640,
+      "collision": "recursive",
+      "velocity_l2": 0.0036298880333172573,
+      "exact_torque_Nm": -0.020943951023931952,
+      "inner_Nm": -0.020933733412654896,
+      "outer_Nm": 0.020935498975332756,
+      "torque_relative": -0.00048785500240056123,
+      "work_ratio": 0.9995121449975995,
+      "torque_noise": 5.620400346364286e-06,
+      "links": 1554,
+      "fallback": 0
+    },
+    "vortex-32": {
+      "steps": 1200,
+      "peak_time": 6.1,
+      "peak_dissipation": 0.01285091202850508,
+      "final_energy": 0.050894049685617185,
+      "max_abs_mass_error": 4.440892098500626e-14,
+      "max_mach": 0.07351051938957227,
+      "rms_epsilon_error": 0.004375978554164912
+    }
+  },
+  "defect": {
+    "sheet-roma-24": {
+      "cells": 24,
+      "steps": 1728,
+      "velocity_relative_l2": 0.22400826246076438,
+      "force_relative_error": 0.23968866988096013,
+      "force_amplitude_pa": 0.1672291216229459,
+      "exact_amplitude_pa": 0.14149711438672552,
+      "phase_error_deg": 8.236163926384972,
+      "slip_max_m_s": 5.94565125110966e-16,
+      "activation": {
+        "samples": 1728,
+        "site_updates": 663552,
+        "mean_beta": 4.5822489614699887e-10,
+        "max_beta": 4.383719319162466e-08,
+        "max_step": 1,
+        "max_site": [
+          0,
+          0,
+          1
+        ],
+        "fraction_over": {
+          "1e-4": 0.0,
+          "1e-3": 0.0,
+          "1e-2": 0.0,
+          "0.1": 0.0
+        }
+      }
+    },
+    "sheet-linear-24": {
+      "cells": 24,
+      "steps": 1728,
+      "velocity_relative_l2": 0.07710625100321583,
+      "force_relative_error": 0.08086176264777516,
+      "force_amplitude_pa": 0.15012148528494595,
+      "exact_amplitude_pa": 0.14149711438672552,
+      "phase_error_deg": 2.956147379494034,
+      "slip_max_m_s": 8.847089727481716e-16,
+      "activation": {
+        "samples": 1728,
+        "site_updates": 663552,
+        "mean_beta": 7.862028073100647e-10,
+        "max_beta": 4.383719319162466e-08,
+        "max_step": 1,
+        "max_site": [
+          0,
+          0,
+          1
+        ],
+        "fraction_over": {
+          "1e-4": 0.0,
+          "1e-3": 0.0,
+          "1e-2": 0.0,
+          "0.1": 0.0
+        }
+      }
+    },
+    "sheet-roma-48": {
+      "cells": 48,
+      "steps": 6912,
+      "velocity_relative_l2": 0.11569651336773835,
+      "force_relative_error": 0.1191713811163835,
+      "force_amplitude_pa": 0.15387094044225563,
+      "exact_amplitude_pa": 0.14149711438672552,
+      "phase_error_deg": 4.449332669522555,
+      "slip_max_m_s": 1.383229978613976e-15,
+      "activation": {
+        "samples": 6912,
+        "site_updates": 5308416,
+        "mean_beta": 1.2416166702802085e-11,
+        "max_beta": 2.8435039067427805e-09,
+        "max_step": 1,
+        "max_site": [
+          0,
+          0,
+          1
+        ],
+        "fraction_over": {
+          "1e-4": 0.0,
+          "1e-3": 0.0,
+          "1e-2": 0.0,
+          "0.1": 0.0
+        }
+      }
+    },
+    "sheet-linear-48": {
+      "cells": 48,
+      "steps": 6912,
+      "velocity_relative_l2": 0.040319248038554314,
+      "force_relative_error": 0.041128834792026836,
+      "force_amplitude_pa": 0.14575056083425203,
+      "exact_amplitude_pa": 0.14149711438672552,
+      "phase_error_deg": 1.584736234920298,
+      "slip_max_m_s": 1.9567680809018384e-15,
+      "activation": {
+        "samples": 6912,
+        "site_updates": 5308416,
+        "mean_beta": 2.3505160633198338e-11,
+        "max_beta": 2.8435039067427805e-09,
+        "max_step": 1,
+        "max_site": [
+          0,
+          0,
+          1
+        ],
+        "fraction_over": {
+          "1e-4": 0.0,
+          "1e-3": 0.0,
+          "1e-2": 0.0,
+          "0.1": 0.0
+        }
+      }
+    },
+    "couette-4": {
+      "cells": 4,
+      "steps": 160,
+      "collision": "recursive",
+      "velocity_l2": 0.015413270860323708,
+      "exact_torque_Nm": -0.041887902047863905,
+      "inner_Nm": -0.041792510873885226,
+      "outer_Nm": 0.04179924654102922,
+      "torque_relative": -0.002277296529906825,
+      "work_ratio": 0.9977227034700932,
+      "torque_noise": 1.585413604093565e-05,
+      "links": 776,
+      "fallback": 0,
+      "activation": {
+        "samples": 160,
+        "site_updates": 99360,
+        "mean_beta": 2.374102033505312e-08,
+        "max_beta": 6.644261762707745e-06,
+        "max_step": 1,
+        "max_site": [
+          10,
+          0,
+          17
+        ],
+        "fraction_over": {
+          "1e-4": 0.0,
+          "1e-3": 0.0,
+          "1e-2": 0.0,
+          "0.1": 0.0
+        }
+      }
+    },
+    "couette-8": {
+      "cells": 8,
+      "steps": 640,
+      "collision": "recursive",
+      "velocity_l2": 0.003629888028336492,
+      "exact_torque_Nm": -0.020943951023931952,
+      "inner_Nm": -0.020933733413121974,
+      "outer_Nm": 0.02093549897579835,
+      "torque_relative": -0.00048785498009917827,
+      "work_ratio": 0.9995121450199009,
+      "torque_noise": 5.620400345457157e-06,
+      "links": 1554,
+      "fallback": 0,
+      "activation": {
+        "samples": 640,
+        "site_updates": 1586560,
+        "mean_beta": 1.9396849666733676e-10,
+        "max_beta": 5.279241426064605e-07,
+        "max_step": 1,
+        "max_site": [
+          21,
+          0,
+          22
+        ],
+        "fraction_over": {
+          "1e-4": 0.0,
+          "1e-3": 0.0,
+          "1e-2": 0.0,
+          "0.1": 0.0
+        }
+      }
+    },
+    "vortex-32": {
+      "steps": 1200,
+      "peak_time": 6.1,
+      "peak_dissipation": 0.012851236408007782,
+      "final_energy": 0.050892352379971015,
+      "max_abs_mass_error": 4.451994328746878e-14,
+      "max_mach": 0.07351051938957227,
+      "rms_epsilon_error": 0.004376182330944478,
+      "activation": {
+        "samples": 1200,
+        "site_updates": 39321600,
+        "mean_beta": 1.7133750579619605e-06,
+        "max_beta": 5.483966192330135e-05,
+        "max_step": 858,
+        "max_site": [
+          0,
+          1,
+          8
+        ],
+        "fraction_over": {
+          "1e-4": 0.0,
+          "1e-3": 0.0,
+          "1e-2": 0.0,
+          "0.1": 0.0
+        }
+      }
+    }
+  }
+}

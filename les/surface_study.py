@@ -110,7 +110,8 @@ def periodic_budget(velocity=(.03, .01, -.03), *, ratio=1., disturbed=True,
                 max_lattice_speed_error="" if disturbed else max(a[:, 9]))
 
 
-def couette(n, *, collision="recursive", cs=0., sgs="smagorinsky", cw=None, report_sgs=False):
+def couette(n, *, collision="recursive", cs=0., sgs="smagorinsky", cw=None, report_sgs=False,
+            hrr=None, observe=None):
     """Circular Couette flow. Unit inner radius and gap, one diffusion time."""
     dx = 1./n
     dt = dx**2
@@ -140,12 +141,14 @@ def couette(n, *, collision="recursive", cs=0., sgs="smagorinsky", cw=None, repo
     density = 1.+pressure*(3.*(dt/dx)**2)
     loads = []
     with Flow((m, 1, m), dx, dt, 1., nu, origin=origin, boundary="periodic",
-              cs=cs, sgs=sgs, cw=cw, collision=collision) as flow:
+              cs=cs, sgs=sgs, cw=cw, collision=collision, hrr=hrr) as flow:
         flow.initialize(field, density)
         flow.set_surface(points, faces, periodic_y=True)
         for _ in range(steps):
             force = flow.trial_surface(points, v)
             flow.commit()
+            if observe is not None:
+                observe(flow)
             d = flow.diagnostics()
             t = points[:, 0]*force[:, 2]-points[:, 2]*force[:, 0]
             loads.append((t[:len(a)].sum(), t[len(a):].sum(), d["ib_body_work"]))

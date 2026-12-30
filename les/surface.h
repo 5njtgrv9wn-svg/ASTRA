@@ -191,10 +191,12 @@ class Surface {
     cavity_density = reference+excess/double(n-Index(committed->solid.size()));
   }
 
-  template<bool recursive>
+  template<bool recursive, bool hybrid=false>
   void apply(const double* current, double* predictor, int* slot, double tau, double cs2,
              const double* x, const double* u, double* force, double* info, double keep_bulk=0.,
-             double cw2=0., const V* streamed=nullptr) {
+             double cw2=0., const V* streamed=nullptr,
+             std::vector<std::pair<int,double>>* changed_beta=nullptr) {
+    static_assert(!hybrid || recursive);
     geometry(x,u);
     const auto& skin = *trial;
     const Index n = grid.size;
@@ -396,7 +398,11 @@ class Surface {
 
     for (const Record& rec : records) {
       const int id=rec.site;
-      if (rec.cut==-2) { blank(predictor,n,id); continue; }
+      if (rec.cut==-2) {
+        blank(predictor,n,id);
+        if constexpr (hybrid) changed_beta->emplace_back(id,0.);
+        continue;
+      }
       const Cut* cell = incoming(rec);
       unsigned bad;
       if (cw2>0.) {
@@ -419,8 +425,10 @@ class Surface {
           if (!(length>1.e-8)) throw std::runtime_error("vanishing WALE stencil. Refine the wall gap");
           return (plus.u-minus.u)*(1./length);
         };
-        const double eddy = wale::viscosity(derivative(1),derivative(3),derivative(5),cw2);
-        bad = wale::relax<recursive>(a,predictor+id,n,0,0,0,tau,eddy);
+        const V gradient[]={derivative(1),derivative(3),derivative(5)};
+        double beta=0.;
+        bad = wale::relax<recursive,hybrid>(a,predictor+id,n,0,0,0,tau,cw2,gradient,&beta);
+        if constexpr (hybrid) changed_beta->emplace_back(id,beta);
       } else {
         bad = keep_bulk==0. ? collide<recursive>(a,predictor+id,n,0,0,0,tau,cs2)
             : collide<recursive,false,true>(a,predictor+id,n,0,0,0,tau,cs2,keep_bulk);

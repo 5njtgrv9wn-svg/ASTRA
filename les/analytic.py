@@ -34,7 +34,7 @@ def shear_wave(n, collision="regularized"):
 
 
 def sheet(n, periods=3, collision="regularized", *, marker_kernel="roma", offset=0.,
-          cs=0., sgs="smagorinsky", cw=None, report_sgs=False):
+          cs=0., sgs="smagorinsky", cw=None, report_sgs=False, hrr=None, observe=None):
     """A plane moving tangentially in a periodic fluid slab of height 1 m.
 
     The exact Stokes solution obeys iω U = ν U'' with U(0)=U(1)=A. A single
@@ -59,7 +59,7 @@ def sheet(n, periods=3, collision="regularized", *, marker_kernel="roma", offset
     peak_slip = peak_sgs = 0.
     peak_step = peak_k = normal_strain = None
     with Flow((4, 4, n), dx, dt, rho, nu, boundary="periodic", cs=cs, sgs=sgs, cw=cw, ib_iterations=1,
-              collision=collision, marker_kernel=marker_kernel) as flow:
+              collision=collision, marker_kernel=marker_kernel, hrr=hrr) as flow:
         initial = np.zeros(flow.shape+(3,))
         initial[..., 0] = exact.real
         flow.initialize(initial)
@@ -69,6 +69,8 @@ def sheet(n, periods=3, collision="regularized", *, marker_kernel="roma", offset
             wall[:, 0] = amplitude*math.cos(theta)
             force = flow.trial(coordinates, wall, areas)
             flow.commit()
+            if observe is not None:
+                observe(flow)
             peak_slip = max(peak_slip, flow.diagnostics()["slip_max"])
             if step > (periods-1)*period:
                 factor = (2./period)*np.exp(-1.j*theta)
